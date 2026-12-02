@@ -65,6 +65,8 @@ td.n{font:700 20px "Roboto Condensed","Arial Narrow",sans-serif}
 .hi{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
 .hi .x{border:0;background:none;color:var(--mut);font-size:15px;min-height:40px}
 .empty{color:var(--mut)}
+.sub{margin:18px 0 8px;padding-top:14px;border-top:1px solid var(--line);font:700 20px 'Roboto Condensed','Arial Narrow',sans-serif}
+.msg.err{color:#c0392b}
 .mes{padding:8px 0 18px;border-bottom:2px solid var(--pri2)}.mes h3{margin:10px 0 2px;font:700 20px 'Roboto Condensed','Arial Narrow',sans-serif;color:var(--pri)}
 .msg{min-height:22px;color:var(--ok);font-weight:600;margin-top:8px}
 dialog{border:0;border-radius:16px;padding:0;width:min(520px,94vw);background:var(--card);color:var(--ink)}
@@ -112,6 +114,21 @@ dialog form{padding:18px}
 <dialog id="dlg"><form method="dialog" id="fCfg">
   <h2 style="margin:0 0 12px;font:700 22px 'Roboto Condensed','Arial Narrow',sans-serif">Ajustes</h2>
   <div class="g3" id="cfgF"></div>
+  <h3 class="sub">Novo cliente</h3>
+  <div class="f"><label for="nNome">Nome do cliente</label><input id="nNome" autocomplete="off" placeholder="Ex.: METALURGICA SILVA"></div>
+  <div class="f"><label for="nCid">Cidade</label><input id="nCid" list="lcid" autocomplete="off" placeholder="Escolha da tabela ou digite uma nova"><datalist id="lcid"></datalist>
+    <div class="city" id="nCidInfo"></div></div>
+  <div id="nNova" hidden>
+    <div class="city" style="margin-bottom:8px">Cidade nova: informe os valores de <b>ida e volta</b>, como na tabela CIDADES_2026.</div>
+    <div class="g3">
+      <div class="f"><label for="nKm">KM (ida e volta)</label><input id="nKm" type="number" step="any" inputmode="decimal"></div>
+      <div class="f"><label for="nHv">Horas de viagem (ida e volta)</label><input id="nHv" type="number" step="any" inputmode="decimal"></div>
+      <div class="f"><label for="nPed">Pedágio R$ (ida e volta)</label><input id="nPed" type="number" step="any" inputmode="decimal" value="0"></div>
+    </div>
+  </div>
+  <button class="btn" type="button" id="bAddCli">Adicionar cliente</button>
+  <div class="msg" id="nMsg" role="status"></div>
+  <div id="nLista"></div>
   <div class="btns"><button class="btn" value="ok">Salvar</button><button class="btn sec" value="reset" id="bReset">Restaurar padrão</button><button class="btn sec" value="cancel">Fechar</button></div>
 </form></dialog>
 
@@ -125,8 +142,16 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const CFGL = {hv:'R$ hora viagem',ht:'R$ hora trabalho',km:'R$ por KM',almoco:'Almoço (R$)',jantar:'Jantar (R$)',pernoite:'Pernoite (R$)',jornada:'Jornada seg–qui (h)',sexta:'Jornada sexta (h)',iniJornada:'Início jornada (ex. 7.5 = 7:30)',h100:'Início dos 100% (h)',almocoIni:'Início almoço (h)',almocoDur:'Duração almoço (h)',tol:'Tolerância alarme (h)'};
 let cfg = Object.assign({}, D.cfg, LS('cfg') || {});
 let hist = LS('hist') || [];
-const cliMap = new Map(D.cli.map(([n, c]) => [n.toUpperCase(), [n, c]]));
-$('lcli').innerHTML = D.cli.map(([n]) => `<option value="${esc(n)}">`).join('');
+let extra = LS('extra') || { cli: [], cid: {} };
+let cliMap, CID;
+const extraNomes = () => new Set(extra.cli.map(([n]) => n.toUpperCase()));
+function rebuildData() {
+  CID = Object.assign({}, D.cid, extra.cid);
+  cliMap = new Map([...D.cli, ...extra.cli].map(([n, c]) => [n.toUpperCase(), [n, c]]));
+  $('lcli').innerHTML = [...cliMap.values()].map(([n]) => `<option value="${esc(n)}">`).join('');
+  $('lcid').innerHTML = Object.keys(CID).sort().map(c => `<option value="${esc(c)}">`).join('');
+}
+rebuildData();
 
 const seg = id => {
   const el = $(id);
@@ -147,7 +172,7 @@ const DIAS = ['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
 function calc(inp) {
   const c = cliMap.get((inp.cli || '').trim().toUpperCase());
   if (!c) return { err: inp.cli ? 'Cliente não encontrado na lista.' : 'Escolha o cliente.' };
-  const city = c[1], t = D.cid[city];
+  const city = c[1], t = CID[city];
   if (!t) return { err: `A cidade ${city} não está na tabela de cidades.`, cli: c[0], city };
   const div = inp.dor ? 2 : 1;
   const km = typeof t[0] === 'number' ? t[0] / div : null, F = t[1] / div, ped = t[2] / div;
@@ -334,6 +359,12 @@ async function excelMes(ym) {
     if (usados.has(row)) { if (extra > 35) { fora.push(h); continue; } row = extra++; }
     usados.add(row);
     x = setCell(x, 'C' + row, h.r.cli || h.i.cli);
+    if (!D.cli.some(([n]) => n === h.r.cli) || !D.cid[h.r.city]) {
+      x = setCell(x, 'D' + row, h.r.city);
+      x = setCell(x, 'E' + row, h.r.km == null ? 'TAXA' : n2(h.r.km));
+      x = setCell(x, 'F' + row, n2(h.r.F));
+      x = setCell(x, 'G' + row, n2(h.r.ped));
+    }
     x = setCell(x, 'H' + row, h.i.dor ? 'SIM' : 'NÃO');
     x = setCell(x, 'K' + row, hhmm(h.i.che));
     x = setCell(x, 'L' + row, hhmm(h.i.sai));
@@ -363,6 +394,43 @@ $('hist').addEventListener('click', async e => {
     if (b && navigator.canShare && navigator.canShare({ files: [lastFile] })) b.hidden = false;
   } catch (err) { say('Erro ao gerar o Excel: ' + err.message); }
 });
+
+// ---------- novo cliente ----------
+const nmsg = (t, bad) => { $('nMsg').textContent = t; $('nMsg').className = 'msg' + (bad ? ' err' : ''); };
+function cidInfo() {
+  const c = $('nCid').value.trim().toUpperCase(), t = CID[c];
+  $('nNova').hidden = !c || !!t;
+  $('nCidInfo').textContent = t ? `Na tabela: ${typeof t[0] === 'number' ? t[0] + ' km' : t[0]} · ${String(t[1]).replace('.', ',')} h de viagem · pedágio ${brl(t[2])} (ida e volta)` : (c ? 'Cidade não está na tabela.' : '');
+}
+function renderExtra() {
+  $('nLista').innerHTML = extra.cli.length ? '<h3 class="sub">Clientes acrescentados</h3>' + extra.cli.map(([n, c], k) =>
+    `<div class="hi"><div><b>${esc(n)}</b><br><span class="city">${esc(c)}${extra.cid[c] ? ' (cidade nova)' : ''}</span></div><div><button class="x" type="button" data-rc="${k}">Apagar</button></div></div>`).join('')
+    : '';
+}
+$('nCid').addEventListener('input', cidInfo);
+['nNome', 'nCid', 'nKm', 'nHv', 'nPed'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('bAddCli').click(); } }));
+$('bAddCli').addEventListener('click', () => {
+  const nome = $('nNome').value.trim().toUpperCase().replace(/\s+/g, ' ');
+  const cid = $('nCid').value.trim().toUpperCase().replace(/\s+/g, ' ');
+  if (!nome) return nmsg('Digite o nome do cliente.', 1);
+  if (cliMap.has(nome)) return nmsg('Já existe um cliente com esse nome.', 1);
+  if (!cid) return nmsg('Escolha ou digite a cidade.', 1);
+  if (!CID[cid]) {
+    const km = parseFloat($('nKm').value), hv = parseFloat($('nHv').value), ped = parseFloat($('nPed').value || '0');
+    if (isNaN(km) || isNaN(hv) || km < 0 || hv < 0 || isNaN(ped)) return nmsg('Para cidade nova, informe KM e horas de viagem (ida e volta).', 1);
+    extra.cid[cid] = [km, hv, ped];
+  }
+  extra.cli.push([nome, cid]); SS('extra', extra); rebuildData(); renderExtra();
+  ['nNome', 'nCid', 'nKm', 'nHv'].forEach(id => $(id).value = ''); $('nPed').value = '0'; cidInfo();
+  nmsg(`${nome} adicionado.`);
+});
+$('nLista').addEventListener('click', e => {
+  const k = e.target.dataset.rc; if (k == null) return;
+  const [n, c] = extra.cli.splice(+k, 1)[0];
+  if (extra.cid[c] && !extra.cli.some(([, cc]) => cc === c)) delete extra.cid[c];
+  SS('extra', extra); rebuildData(); renderExtra(); nmsg(`${n} apagado.`); run();
+});
+renderExtra();
 
 // ajustes
 $('cfgF').innerHTML = Object.entries(CFGL).map(([k, l]) => `<div class="f"><label for="c_${k}">${l}</label><input id="c_${k}" type="number" step="any" inputmode="decimal"></div>`).join('');
