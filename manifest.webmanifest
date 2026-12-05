@@ -1,2 +1,2 @@
-{"name":"Lançamento do Dia","short_name":"Lançamento","start_url":"./index.html","scope":"./","display":"standalone","background_color":"#00525c","theme_color":"#00525c","lang":"pt-BR",
-"icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}
+{"name":"Lançamento do Dia – EH Tech","short_name":"Lançamento","start_url":"./index.html","scope":"./","display":"standalone","background_color":"#132739","theme_color":"#132739","lang":"pt-BR",
+"icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"},{"src":"icon-maskable.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}
