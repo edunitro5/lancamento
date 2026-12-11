@@ -132,6 +132,7 @@ dialog form{padding:18px}
   <div class="f"><label>Dias do atendimento</label><div id="rDias" class="dias"></div></div>
   <div class="g3">
     <div class="f"><label for="rNum">Nº do relatório</label><input id="rNum" inputmode="numeric"></div>
+    <div class="f"><label for="rTec">Técnico</label><input id="rTec"></div>
     <div class="f"><label for="rCham">Chamado</label><input id="rCham"></div>
     <div class="f"><label for="rCont">Contato</label><input id="rCont"></div>
     <div class="f"><label for="rDep">Depto</label><input id="rDep"></div>
@@ -533,7 +534,7 @@ $('bRel').addEventListener('click', () => {
   const cs = relClientes(); if (!cs.length) { say('Salve pelo menos um dia antes de gerar o relatório.'); return; }
   $('rCli').innerHTML = cs.map(c => `<option>${esc(c)}</option>`).join('');
   $('rNum').value = (LS('relNum') || 0) + 1; ['rCham', 'rDesc', 'rMat', 'rObs', 'rNome', 'rCargo'].forEach(id => $(id).value = ''); rAc.set(true);
-  relDias(); rmsg(''); $('rShare').hidden = true; $('dRel').showModal(); requestAnimationFrame(sigInit);
+  $('rTec').value = cfg.tecnico || ''; relDias(); rmsg(''); $('rShare').hidden = true; $('dRel').showModal(); requestAnimationFrame(sigInit);
 });
 $('rCli').addEventListener('change', relDias);
 $('rClose').addEventListener('click', () => $('dRel').close());
@@ -542,72 +543,119 @@ async function gerarPdf() {
   const c = $('rCli').value, marcados = [...$('rDias').querySelectorAll('input:checked')].map(x => x.value);
   const dias = hist.filter(h => (h.r.cli || h.i.cli) === c && marcados.includes(h.i.dt)).sort((a, b) => a.i.dt < b.i.dt ? -1 : 1);
   if (!dias.length) throw new Error('Marque pelo menos um dia.');
+  const tec = $('rTec').value.trim(); if (tec !== cfg.tecnico) { cfg.tecnico = tec; SS('cfg', cfg); }
   await loadPdf();
   const { jsPDF } = window.jspdf, doc = new jsPDF({ unit: 'mm', format: 'a4' });
-  const L = 10, W = 190, G = [172, 185, 202], txt = (t, x, y, o = {}) => doc.text(String(t ?? ''), x, y, o);
-  const box = (x, y, w, h, fill) => { if (fill) { doc.setFillColor(...G); doc.rect(x, y, w, h, 'FD'); } else doc.rect(x, y, w, h); };
-  const cell = (x, y, w, h, t, o = {}) => { box(x, y, w, h, o.fill); if (t !== '' && t != null) { doc.setFont('helvetica', o.bold ? 'bold' : 'normal'); doc.setFontSize(o.size || 8.5);
-    const al = o.align || 'left'; txt(t, al === 'center' ? x + w / 2 : x + 1.5, y + h / 2 + 1.1, { align: al, maxWidth: w - 2 }); } };
-  const city = dias[0].r.city, num = $('rNum').value.trim(), M = ['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'];
-  const meses = new Set(dias.map(h => +h.i.dt.slice(5, 7) - 1)), anos = [...new Set(dias.map(h => h.i.dt.slice(0, 4)))].join('/');
-  const pags = []; for (let k = 0; k < dias.length; k += 7) pags.push(dias.slice(k, k + 7));
-  const sum = (arr, f) => arr.reduce((s, h) => s + (f(h) || 0), 0);
-  const sigImg = sigVazia ? null : sig.toDataURL('image/png');
-  pags.forEach((pg, pi) => {
-    if (pi) doc.addPage();
-    doc.setDrawColor(60); doc.setLineWidth(0.25);
-    let y = 8; box(L, y, W, 28); doc.addImage(LOGO_EM, 'JPEG', L + 2, y + 1.5, 25, 25); doc.addImage(LOGO_TXT, 'JPEG', L + 64, y + 3, 76, 22);
-    y = 38; cell(L, y, 150, 6, 'Relatório / Ficha de tempo', { fill: 1, align: 'center', bold: 1 }); cell(L + 150, y, 15, 6, 'N°'); cell(L + 165, y, 25, 6, num, { bold: 1 });
-    y += 6; cell(L, y, 25, 6, 'Nome'); cell(L + 25, y, 125, 6, cfg.tecnico); cell(L + 150, y, 15, 6, 'Chamado'); cell(L + 165, y, 25, 6, $('rCham').value);
-    y += 6; cell(L, y, 25, 6, 'Cliente'); cell(L + 25, y, 70, 6, c, { bold: 1 }); cell(L + 95, y, 15, 6, 'Cidade'); cell(L + 110, y, 40, 6, city); cell(L + 150, y, 15, 6, 'UF'); cell(L + 165, y, 25, 6, $('rUF').value.toUpperCase());
-    y += 6; cell(L, y, 25, 6, 'Contato'); cell(L + 25, y, 95, 6, $('rCont').value); cell(L + 120, y, 15, 6, 'Depto'); cell(L + 135, y, 55, 6, $('rDep').value);
-    y += 6; cell(L, y, 25, 6, 'Máquina'); cell(L + 25, y, 165, 6, $('rMaq').value);
-    // tabela de horas
-    y += 7; const cw = [12, 12, 14, 16, 16], hw = (W - 70) / 7, xs = [L]; for (const w of cw) xs.push(xs[xs.length - 1] + w); for (let k = 0; k < 7; k++) xs.push(xs[xs.length - 1] + hw);
-    cell(xs[0], y, 38, 6, 'Data', { fill: 1, align: 'center' }); cell(xs[3], y, 32, 6, 'Horário', { fill: 1, align: 'center' });
-    [['Horas normais', 2], [cfg.tit60 || 'Horas 50%', 2], ['Horas 100%', 2], ['Horas 150%', 1]].reduce((k, [t, n]) => { cell(xs[k], y, hw * n, 6, t, { fill: 1, align: 'center', size: 7.5 }); return k + n; }, 5);
-    y += 6; ['Mês', '', 'Dia', 'Início', 'Término', 'Viagem', 'Trabalhada', 'Viagem', 'Trabalhada', 'Viagem', 'Trabalhada', 'Trabalhada'].forEach((t, k) => { if (k === 1) return; cell(xs[k], y, k === 0 ? 24 : xs[k + 1] - xs[k], 6, t, { fill: 1, align: 'center', size: 7.5 }); });
-    y += 6;
-    for (let k = 0; k < 7; k++) {
-      const ry = y + k * 6, h = pg[k];
-      if (k < 6) { [[M[k], 0], [M[k + 6], 1]].forEach(([m, j]) => { const on = meses.has(M.indexOf(m)); if (on) { doc.setFillColor(127, 220, 232); doc.rect(xs[j], ry, 12, 6, 'FD'); } cell(xs[j], ry, 12, 6, m, { align: 'center', size: 7.5, bold: on }); }); }
-      else cell(xs[0], ry, 24, 6, 'Ano ' + anos, { align: 'center', size: 7.5 });
-      const v = h ? [h.i.dt.slice(8, 10) + '/' + h.i.dt.slice(5, 7), fmt(h.r.J), fmt(h.r.AK), fHM(h.r.hv[0]), fHM(h.r.ht[0]), fHM(h.r.hv[1]), fHM(h.r.ht[1]), fHM(h.r.hv[2]), fHM(h.r.ht[2]), ''] : Array(10).fill('');
-      v.forEach((t, j) => cell(xs[j + 2], ry, xs[j + 3] - xs[j + 2], 6, t, { align: 'center' }));
-    }
-    y += 42; cell(xs[0], y, xs[5] - xs[0], 6, pags.length > 1 ? `Total (página ${pi + 1}/${pags.length})` : 'Total', { align: 'center', bold: 1 });
-    [h => h.r.hv[0], h => h.r.ht[0], h => h.r.hv[1], h => h.r.ht[1], h => h.r.hv[2], h => h.r.ht[2], () => 0].forEach((f, j) => cell(xs[5 + j], y, hw, 6, fHM(sum(pg, f)), { align: 'center', bold: 1 }));
-    // descrição
-    y += 7; cell(L, y, W, 6, 'Descrição dos serviços', { fill: 1, align: 'center' }); y += 6;
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); const linhas = pi ? [] : doc.splitTextToSize($('rDesc').value, W - 4);
-    for (let k = 0; k < 8; k++) { box(L, y + k * 6, W, 6); if (linhas[k]) txt(linhas[k], L + 2, y + k * 6 + 4.2); }
-    y += 8 * 6 + 1;
-    // material e despesas
-    cell(L, y, 42, 6, 'Código', { fill: 1, align: 'center' }); cell(L + 42, y, 78, 6, 'Material utilizado', { fill: 1, align: 'center' }); cell(L + 120, y, 45, 6, 'Despesas', { fill: 1, align: 'center' }); cell(L + 165, y, 25, 6, 'Outras', { fill: 1, align: 'center' });
-    const mats = pi ? [] : $('rMat').value.split('\n').map(l => l.trim()).filter(Boolean).map(l => { const m = l.split(/\s+-\s+|;/); return m.length > 1 ? [m[0].trim(), m.slice(1).join(' - ').trim()] : ['', l]; });
-    const ult = pi === pags.length - 1, taxa = dias.filter(h => h.r.taxa).length;
-    const desp = ult ? [['Km', fh(sum(dias, h => h.r.km)) + (taxa ? ` + ${taxa} TAXA` : '')], ['Pedágio', brl(sum(dias, h => h.r.ped))], ['Almoço', brl(sum(dias, h => h.r.meals.almoco))], ['Jantar', brl(sum(dias, h => h.r.meals.jantar))], ['Pernoite', brl(sum(dias, h => h.r.meals.pernoite))]] : [];
-    for (let k = 0; k < 5; k++) { const ry = y + 6 + k * 6, m = mats[k] || ['', ''], d = desp[k] || ['', ''];
-      cell(L, ry, 42, 6, m[0], { size: 7.5 }); cell(L + 42, ry, 78, 6, m[1]); cell(L + 120, ry, 20, 6, d[0], { size: 8 }); cell(L + 140, ry, 25, 6, d[1], { size: 8 }); cell(L + 165, ry, 25, 6, ''); }
-    y += 6 * 6 + 1;
-    // observações
-    cell(L, y, 30, 6, 'Observações', { fill: 1 }); box(L + 30, y, W - 30, 6); y += 6;
-    doc.setFontSize(9); const obs = pi ? [] : doc.splitTextToSize($('rObs').value, W - 4);
-    for (let k = 0; k < 2; k++) { box(L, y + k * 6, W, 6); if (obs[k]) txt(obs[k], L + 2, y + k * 6 + 4.2); }
-    y += 13;
-    // assinaturas
-    cell(L, y, 70, 6, 'Emitente', { fill: 1, align: 'center' }); cell(L + 70, y, 120, 6, 'Cliente', { fill: 1, align: 'center' });
-    box(L, y + 6, 70, 18); doc.setFontSize(9); txt(cfg.tecnico, L + 35, y + 21, { align: 'center' });
-    box(L + 70, y + 6, 55, 24); if (sigImg && ult) doc.addImage(sigImg, 'PNG', L + 72, y + 7, 51, 22);
-    const ac = rAc.get();
-    cell(L + 125, y + 6, 30, 6, 'Estou de acordo'); cell(L + 155, y + 6, 17.5, 6, (ac ? 'X ' : '') + 'Sim', { align: 'center', bold: ac }); cell(L + 172.5, y + 6, 17.5, 6, (!ac ? 'X ' : '') + 'Não', { align: 'center', bold: !ac });
-    cell(L + 125, y + 12, 30, 6, 'Nome legível'); cell(L + 155, y + 12, 35, 6, $('rNome').value, { size: 7.5 });
-    cell(L + 125, y + 18, 30, 6, 'Depto/Cargo'); cell(L + 155, y + 18, 35, 6, $('rCargo').value, { size: 7 });
-    cell(L + 125, y + 24, 30, 6, 'Data'); cell(L + 155, y + 24, 35, 6, new Date().toLocaleDateString('pt-BR'));
-    cell(L, y + 24, 20, 6, 'Data'); cell(L + 20, y + 24, 50, 6, new Date().toLocaleDateString('pt-BR'));
+  // paleta e utilidades
+  const NAVY = [19, 39, 57], CYAN = [43, 183, 201], CYAN2 = [226, 246, 249], GRAY = [244, 246, 248], LINE = [207, 216, 222], INK = [26, 32, 38], MUT = [104, 117, 128];
+  const L = 12, W = 186, PH = 297, BOT = 285;
+  const F = (sz, st = 'normal', col = INK) => { doc.setFont('helvetica', st); doc.setFontSize(sz); doc.setTextColor(...col); };
+  const T = (t, x, y, o) => doc.text(String(t ?? ''), x, y, o);
+  const num = $('rNum').value.trim(), city = dias[0].r.city, hoje = new Date().toLocaleDateString('pt-BR');
+  const DS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+  const sum = f => dias.reduce((s, h) => s + (f(h) || 0), 0);
+  let y = 0;
+  const rodape = () => { const n = doc.getNumberOfPages(); for (let p = 1; p <= n; p++) { doc.setPage(p);
+      doc.setDrawColor(...LINE); doc.setLineWidth(0.2); doc.line(L, 288, L + W, 288);
+      F(7.5, 'normal', MUT); T('EH Tech Automation Works · Assistência técnica CNC e PLC Siemens', L, 292); T(`Relatório Nº ${num || '—'} · página ${p}/${n}`, L + W, 292, { align: 'right' }); } };
+  const cabecalho = () => {
+    doc.setFillColor(...NAVY); doc.rect(0, 0, 210, 5, 'F'); doc.setFillColor(...CYAN); doc.rect(0, 5, 210, 1, 'F');
+    doc.addImage(LOGO_EM, 'JPEG', L, 10, 22, 22); doc.addImage(LOGO_TXT, 'JPEG', L + 25, 12.5, 58, 17);
+    F(15, 'bold', NAVY); T('Relatório de atendimento', L + W, 17, { align: 'right' });
+    F(9, 'normal', MUT); T('Ficha de tempo', L + W, 22, { align: 'right' });
+    // selos Nº / Chamado / Emissão
+    const sel = [['Nº', num || '—'], ['Chamado', $('rCham').value || '—'], ['Emissão', hoje]];
+    let x = L + W; for (const [k, v] of sel.reverse()) { F(9, 'bold'); const w = Math.max(doc.getTextWidth(v), 12) + 8; x -= w;
+      doc.setFillColor(...GRAY); doc.roundedRect(x, 25, w - 2, 9, 1.5, 1.5, 'F'); F(6, 'normal', MUT); T(k.toUpperCase(), x + 2, 28.2); F(9, 'bold'); T(v, x + 2, 32.3); }
+    y = 38;
+  };
+  const novaPagina = () => { doc.addPage(); cabecalho(); };
+  const garante = h => { if (y + h > BOT) novaPagina(); };
+  const secao = (t, need = 10) => { garante(need + 8); F(8, 'bold', CYAN); T(t.toUpperCase(), L, y + 3.5); doc.setDrawColor(...CYAN); doc.setLineWidth(0.5); doc.line(L, y + 5, L + W, y + 5); y += 8; };
+  const campo = (x, w, k, v, bold) => { F(6.5, 'normal', MUT); T(k.toUpperCase(), x, y); F(9.5, bold ? 'bold' : 'normal'); const t = doc.splitTextToSize(String(v || '—'), w - 2); T(t[0], x, y + 4.5); };
+
+  cabecalho();
+  // dados do atendimento
+  secao('Dados do atendimento', 24);
+  doc.setFillColor(...GRAY); doc.roundedRect(L, y - 1.5, W, 24, 2, 2, 'F'); y += 2.5;
+  campo(L + 3, 92, 'Cliente', c, 1); campo(L + 96, 60, 'Cidade', city); campo(L + 158, 26, 'UF', $('rUF').value.toUpperCase());
+  y += 10.5; campo(L + 3, 60, 'Contato', $('rCont').value); campo(L + 64, 30, 'Depto', $('rDep').value); campo(L + 96, 60, 'Máquina', $('rMaq').value); campo(L + 158, 26, 'Técnico', tec);
+  y += 9;
+
+  // horas — tabela dinâmica (uma linha por dia)
+  secao('Horas do atendimento', 12 + 8 * Math.min(dias.length, 3) + 8);
+  const cols = [['Data', 22], ['Início', 14], ['Término', 15], ['Viagem', 17.5], ['Trab.', 17.5], ['Viagem', 17.5], ['Trab.', 17.5], ['Viagem', 17.5], ['Trab.', 17.5], ['Trab.', 15], ['Total', 15]];
+  const xs = [L]; cols.forEach(([, w]) => xs.push(xs[xs.length - 1] + w));
+  const grupos = [[3, 2, 'Normais'], [5, 2, cfg.tit60 || 'Horas 50%'], [7, 2, '100%'], [9, 1, '150%']];
+  const cabTab = () => {
+    doc.setFillColor(...NAVY); doc.roundedRect(L, y, W, 12, 1.5, 1.5, 'F');
+    F(7, 'bold', [255, 255, 255]);
+    grupos.forEach(([i, n, t]) => { const x0 = xs[i], x1 = xs[i + n]; T(t.replace(/^Horas /, ''), (x0 + x1) / 2, y + 4.3, { align: 'center' }); doc.setDrawColor(...CYAN); doc.setLineWidth(0.3); doc.line(x0 + 1.5, y + 5.6, x1 - 1.5, y + 5.6); });
+    cols.forEach(([t], i) => T(t, xs[i] + cols[i][1] / 2, y + 10, { align: 'center' }));
+    y += 12; };
+  cabTab();
+  dias.forEach((h, k) => {
+    if (y + 8 > BOT - 10) { novaPagina(); cabTab(); }
+    if (k % 2) { doc.setFillColor(...GRAY); doc.rect(L, y, W, 8, 'F'); }
+    const d = new Date(h.i.dt + 'T12:00'), tot = h.r.hv.reduce((a, b) => a + b, 0) + h.r.ht.reduce((a, b) => a + b, 0);
+    const v = [`${h.i.dt.slice(8, 10)}/${h.i.dt.slice(5, 7)} ${DS[d.getDay()]}`, fmt(h.r.J), fmt(h.r.AK), fHM(h.r.hv[0]), fHM(h.r.ht[0]), fHM(h.r.hv[1]), fHM(h.r.ht[1]), fHM(h.r.hv[2]), fHM(h.r.ht[2]), '', fHM(tot)];
+    v.forEach((t, i) => { F(8.5, i === 10 ? 'bold' : 'normal'); T(t || '–', xs[i] + cols[i][1] / 2, y + (h.i.dor && i === 0 ? 4 : 5.2), { align: 'center' }); });
+    if (h.i.dor) { F(5.5, 'bold', CYAN); T('PERNOITE', xs[0] + 11, y + 7, { align: 'center' }); }
+    y += 8;
   });
+  // total
+  const tots = [sum(h => h.r.hv[0]), sum(h => h.r.ht[0]), sum(h => h.r.hv[1]), sum(h => h.r.ht[1]), sum(h => h.r.hv[2]), sum(h => h.r.ht[2]), 0];
+  doc.setFillColor(...CYAN2); doc.rect(L, y, W, 8, 'F'); doc.setDrawColor(...CYAN); doc.setLineWidth(0.5); doc.line(L, y, L + W, y);
+  F(8.5, 'bold', NAVY); T(`Total · ${dias.length} dia${dias.length > 1 ? 's' : ''}`, L + 2, y + 5.3);
+  tots.forEach((t, i) => T(fHM(t) || '–', xs[3 + i] + cols[3 + i][1] / 2, y + 5.3, { align: 'center' }));
+  T(fHM(tots.reduce((a, b) => a + b, 0)), xs[10] + cols[10][1] / 2, y + 5.3, { align: 'center' });
+  y += 11;
+
+  // descrição (altura conforme o texto)
+  const bloco = (titulo, texto, min) => { F(9.5); const ls = doc.splitTextToSize(texto || '', W - 8); const h = Math.max(min, ls.length * 4.6 + 6);
+    secao(titulo, h); doc.setDrawColor(...LINE); doc.setLineWidth(0.3); doc.roundedRect(L, y - 1, W, h, 2, 2);
+    F(9.5); ls.forEach((l, i) => { if (y + 4 + i * 4.6 > BOT) { novaPagina(); } T(l, L + 4, y + 4 + i * 4.6); }); y += h + 2; };
+  bloco('Descrição dos serviços', $('rDesc').value, 22);
+
+  // material (só se houver) + despesas lado a lado
+  const mats = $('rMat').value.split('\n').map(l => l.trim()).filter(Boolean).map(l => { const m = l.split(/\s+-\s+|;/); return m.length > 1 ? [m[0].trim(), m.slice(1).join(' - ').trim()] : ['', l]; });
+  const taxa = dias.filter(h => h.r.taxa).length, km = sum(h => h.r.km);
+  const desp = [['KM rodado', (km ? fh(km) + ' km' : '') + (taxa ? (km ? ' + ' : '') + `TAXA (${taxa} dia${taxa > 1 ? 's' : ''})` : '') || '–'],
+    ['Pedágio', brl(sum(h => h.r.ped))], ['Almoço', brl(sum(h => h.r.meals.almoco))], ['Jantar', brl(sum(h => h.r.meals.jantar))], ['Pernoite', brl(sum(h => h.r.meals.pernoite))]];
+  const hBloco = Math.max(desp.length * 5.8 + 3, mats.length ? mats.length * 6.5 + 9 : 0) + 4;
+  secao(mats.length ? 'Material utilizado e despesas' : 'Despesas', hBloco);
+  const xD = mats.length ? L + 116 : L, wD = mats.length ? 70 : W;
+  if (mats.length) {
+    doc.setFillColor(...GRAY); doc.roundedRect(L, y - 1, 112, 7, 1.5, 1.5, 'F'); F(7, 'bold', MUT); T('CÓDIGO', L + 3, y + 3.6); T('MATERIAL', L + 42, y + 3.6);
+    mats.forEach(([cd, ds], i) => { F(8.5); T(doc.splitTextToSize(cd, 37)[0] || '', L + 3, y + 11 + i * 6.5); T(doc.splitTextToSize(ds, 68)[0], L + 42, y + 11 + i * 6.5);
+      doc.setDrawColor(...LINE); doc.setLineWidth(0.2); doc.line(L, y + 13 + i * 6.5, L + 112, y + 13 + i * 6.5); });
+  }
+  doc.setDrawColor(...LINE); doc.setLineWidth(0.3); doc.roundedRect(xD, y - 1, wD, desp.length * 5.8 + 3, 2, 2);
+  desp.forEach(([k, v], i) => { const yy = y + 4.2 + i * 5.8; F(8.5, 'normal', MUT); T(k, xD + 4, yy); F(9, 'bold'); T(v, xD + wD - 4, yy, { align: 'right' });
+    if (i < desp.length - 1) { doc.setDrawColor(...GRAY); doc.line(xD + 3, yy + 2.2, xD + wD - 3, yy + 2.2); } });
+  y += hBloco;
+
+  if ($('rObs').value.trim()) bloco('Observações', $('rObs').value, 14);
+
+  // assinaturas
+  secao('Aceite', 37);
+  const ac = rAc.get(), wB = (W - 6) / 2;
+  doc.setDrawColor(...LINE); doc.setLineWidth(0.3); doc.roundedRect(L, y, wB, 36, 2, 2); doc.roundedRect(L + wB + 6, y, wB, 36, 2, 2);
+  F(6.5, 'normal', MUT); T('TÉCNICO RESPONSÁVEL', L + 4, y + 5); T('CLIENTE', L + wB + 10, y + 5);
+  doc.setDrawColor(...INK); doc.setLineWidth(0.3); doc.line(L + 6, y + 24, L + wB - 6, y + 24);
+  F(9.5, 'bold'); T(tec || '—', L + wB / 2, y + 29, { align: 'center' }); F(8, 'normal', MUT); T('EH Tech Automation Works · ' + hoje, L + wB / 2, y + 33, { align: 'center' });
+  const xc = L + wB + 6;
+  if (!sigVazia) doc.addImage(sig.toDataURL('image/png'), 'PNG', xc + 6, y + 6, wB - 12, 17.5);
+  doc.setDrawColor(...INK); doc.line(xc + 6, y + 24, xc + wB - 6, y + 24);
+  F(9.5, 'bold'); T($('rNome').value || '—', xc + wB / 2, y + 29, { align: 'center' });
+  F(8, 'normal', MUT); T([$('rCargo').value, hoje].filter(Boolean).join(' · '), xc + wB / 2, y + 33, { align: 'center' });
+  // selo de acordo
+  const sx = xc + wB - 38; doc.setFillColor(...(ac ? CYAN2 : [253, 227, 210])); doc.roundedRect(sx, y + 2, 34, 6, 3, 3, 'F');
+  F(7.5, 'bold', ac ? NAVY : [138, 50, 0]); T(ac ? '✓ DE ACORDO: SIM'.replace('✓ ', '') : 'DE ACORDO: NÃO', sx + 17, y + 6, { align: 'center' });
+  y += 44;
+  rodape();
+
   const nome = `Relatorio_${num || 's-n'}_${c.replace(/[^\w]+/g, '_')}_${dias[0].i.dt.split('-').reverse().slice(0, 2).join('-')}.pdf`;
-  // guarda número e dados do cliente para a próxima vez
   const n = parseInt(num, 10); if (!isNaN(n)) SS('relNum', Math.max(n, LS('relNum') || 0));
   const rc = relCli(); rc[c] = { cont: $('rCont').value, dep: $('rDep').value, maq: $('rMaq').value, uf: $('rUF').value }; SS('relCli', rc);
   return { doc, nome };
