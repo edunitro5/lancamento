@@ -142,6 +142,9 @@ dialog form{padding:18px}
   <div class="f"><label for="rDesc">Descrição dos serviços</label><textarea id="rDesc" rows="6"></textarea></div>
   <div class="f"><label for="rMat">Material utilizado (um por linha: código - material)</label><textarea id="rMat" rows="3"></textarea></div>
   <div class="f"><label for="rObs">Observações</label><textarea id="rObs" rows="3"></textarea></div>
+  <h3 class="sub">Técnico responsável</h3>
+  <div class="f"><label>Assinatura do técnico <span class="city">(fica guardada para os próximos relatórios)</span></label><canvas id="rSigT" class="sig" aria-label="Área para o técnico assinar com o dedo"></canvas>
+    <div class="btns" style="margin-top:6px"><button class="btn sec" type="button" id="rSigTClr">Limpar assinatura</button></div></div>
   <h3 class="sub">Cliente</h3>
   <div class="f"><label>Estou de acordo</label><div class="seg" id="rAc"><button type="button" data-v="1" aria-pressed="true">Sim</button><button type="button" data-v="0" aria-pressed="false">Não</button></div></div>
   <div class="g3">
@@ -507,7 +510,7 @@ const loadPdf = () => window.jspdf ? Promise.resolve() : new Promise((ok, no) =>
   const sc = document.createElement('script'); sc.src = 'jspdf.umd.min.js'; sc.onload = ok; sc.onerror = () => no(new Error('não foi possível carregar o gerador de PDF')); document.head.appendChild(sc);
 });
 const rmsg = (t, bad) => { $('rMsg').textContent = t; $('rMsg').className = 'msg' + (bad ? ' err' : ''); };
-const fHM = x => { if (!x) return ''; const m = Math.round(x * 60); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
+const fHM = x => { if (!x) return ''; return String(Math.round(x * 100) / 100).replace('.', ','); }; // horas em número: 3,5 · 5 · 10
 const relCli = () => LS('relCli') || {};
 const rAc = seg('rAc');
 function relClientes() { const seen = []; for (const h of [...hist].reverse()) { const c = h.r.cli || h.i.cli; if (c && !seen.includes(c)) seen.push(c); } return seen; }
@@ -519,22 +522,28 @@ function relDias() {
   $('rDias').innerHTML = ds.length ? ds.map(h => `<label><input type="checkbox" value="${h.i.dt}"${sel.has(h.i.dt) ? ' checked' : ''}>${esc(h.i.dt.split('-').reverse().join('/'))} · ${fmt(h.r.J)}–${fmt(h.r.AK)}${h.i.dor ? ' · pernoite' : ''}</label>`).join('') : '<p class="empty">Nenhum dia salvo para este cliente.</p>';
   const m = relCli()[c] || {}; for (const [k, id] of [['cont', 'rCont'], ['dep', 'rDep'], ['maq', 'rMaq'], ['uf', 'rUF']]) $(id).value = m[k] || (k === 'uf' ? 'SP' : '');
 }
-// assinatura
-const sig = $('rSig'); let sigCtx, sigDraw = false, sigVazia = true;
-function sigInit() { const r = sig.getBoundingClientRect(), d = window.devicePixelRatio || 1; sig.width = r.width * d; sig.height = r.height * d;
-  sigCtx = sig.getContext('2d'); sigCtx.scale(d, d); sigCtx.fillStyle = '#fff'; sigCtx.fillRect(0, 0, r.width, r.height);
-  sigCtx.lineWidth = 2.2; sigCtx.lineCap = 'round'; sigCtx.lineJoin = 'round'; sigCtx.strokeStyle = '#0b1f33'; sigVazia = true; }
-const sp = e => { const r = sig.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-sig.addEventListener('pointerdown', e => { sig.setPointerCapture(e.pointerId); sigDraw = true; sigVazia = false; const [x, y] = sp(e); sigCtx.beginPath(); sigCtx.moveTo(x, y); sigCtx.lineTo(x + .1, y + .1); sigCtx.stroke(); });
-sig.addEventListener('pointermove', e => { if (!sigDraw) return; const [x, y] = sp(e); sigCtx.lineTo(x, y); sigCtx.stroke(); });
-['pointerup', 'pointercancel'].forEach(t => sig.addEventListener(t, () => { sigDraw = false; }));
-$('rSigClr').addEventListener('click', sigInit);
+// assinaturas (cliente e técnico)
+function makeSig(id, clr, key) {
+  const cv = $(id); let ctx, drawing = false, vazio = true;
+  const init = (keep) => { const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1; cv.width = r.width * d; cv.height = r.height * d;
+    ctx = cv.getContext('2d'); ctx.scale(d, d); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, r.width, r.height);
+    ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#0b1f33'; vazio = true;
+    const sv = key && keep ? LS(key) : null;
+    if (sv) { const im = new Image(); im.onload = () => { ctx.drawImage(im, 0, 0, r.width, r.height); vazio = false; }; im.src = sv; } };
+  const pt = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); drawing = true; vazio = false; const [x, y] = pt(e); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + .1, y + .1); ctx.stroke(); });
+  cv.addEventListener('pointermove', e => { if (!drawing) return; const [x, y] = pt(e); ctx.lineTo(x, y); ctx.stroke(); });
+  ['pointerup', 'pointercancel'].forEach(t => cv.addEventListener(t, () => { if (drawing && key) SS(key, cv.toDataURL('image/png')); drawing = false; }));
+  $(clr).addEventListener('click', () => { if (key) SS(key, null); init(false); });
+  return { init, vazio: () => vazio, png: () => cv.toDataURL('image/png'), ratio: () => cv.width / cv.height };
+}
+const sigC = makeSig('rSig', 'rSigClr', null), sigT = makeSig('rSigT', 'rSigTClr', 'sigTec');
 
 $('bRel').addEventListener('click', () => {
   const cs = relClientes(); if (!cs.length) { say('Salve pelo menos um dia antes de gerar o relatório.'); return; }
   $('rCli').innerHTML = cs.map(c => `<option>${esc(c)}</option>`).join('');
   $('rNum').value = (LS('relNum') || 0) + 1; ['rCham', 'rDesc', 'rMat', 'rObs', 'rNome', 'rCargo'].forEach(id => $(id).value = ''); rAc.set(true);
-  $('rTec').value = cfg.tecnico || ''; relDias(); rmsg(''); $('rShare').hidden = true; $('dRel').showModal(); requestAnimationFrame(sigInit);
+  $('rTec').value = cfg.tecnico || ''; relDias(); rmsg(''); $('rShare').hidden = true; $('dRel').showModal(); requestAnimationFrame(() => { sigC.init(false); sigT.init(true); });
 });
 $('rCli').addEventListener('change', relDias);
 $('rClose').addEventListener('click', () => $('dRel').close());
@@ -645,7 +654,9 @@ async function gerarPdf() {
   doc.setDrawColor(...INK); doc.setLineWidth(0.3); doc.line(L + 6, y + 24, L + wB - 6, y + 24);
   F(9.5, 'bold'); T(tec || '—', L + wB / 2, y + 29, { align: 'center' }); F(8, 'normal', MUT); T('EH Tech Automation Works · ' + hoje, L + wB / 2, y + 33, { align: 'center' });
   const xc = L + wB + 6;
-  if (!sigVazia) doc.addImage(sig.toDataURL('image/png'), 'PNG', xc + 6, y + 6, wB - 12, 17.5);
+  const addSig = (sg, x, yy, bw, bh) => { const r = sg.ratio(); let w = bw, h = bw / r; if (h > bh) { h = bh; w = bh * r; } doc.addImage(sg.png(), 'PNG', x + (bw - w) / 2, yy + (bh - h), w, h); };
+  if (!sigC.vazio()) addSig(sigC, xc + 6, y + 5, wB - 12, 18.5);
+  if (!sigT.vazio()) addSig(sigT, L + 6, y + 5, wB - 12, 18.5);
   doc.setDrawColor(...INK); doc.line(xc + 6, y + 24, xc + wB - 6, y + 24);
   F(9.5, 'bold'); T($('rNome').value || '—', xc + wB / 2, y + 29, { align: 'center' });
   F(8, 'normal', MUT); T([$('rCargo').value, hoje].filter(Boolean).join(' · '), xc + wB / 2, y + 33, { align: 'center' });
