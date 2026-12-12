@@ -181,6 +181,12 @@ dialog form{padding:18px}
     <div class="f"><label for="c_tecnico">Nome do técnico (relatório)</label><input id="c_tecnico"></div>
     <div class="f"><label for="c_tit60">Título da faixa extra (relatório)</label><input id="c_tit60"></div>
   </div>
+  <h3 class="sub">Envio automático para o Drive</h3>
+  <div class="city" style="margin-bottom:8px">Endereço e chave fornecidos pela empresa. Com os dois preenchidos, todo relatório em PDF gerado vai sozinho para a sua pasta no Drive. Sem internet, ele espera na fila e vai quando a conexão voltar.</div>
+  <div class="f"><label for="c_nuvemUrl">Endereço do envio</label><input id="c_nuvemUrl" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></div>
+  <div class="f"><label for="c_nuvemChave">Chave do técnico</label><input id="c_nuvemChave" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+  <div class="btns"><button class="btn sec" type="button" id="bNuvTeste">Testar envio</button><button class="btn sec" type="button" id="bNuvFila">Enviar pendentes</button></div>
+  <div class="msg" id="nuvMsg" role="status" style="margin-bottom:10px"></div>
   <div class="g3" id="cfgF"></div>
   <h3 class="sub">Novo cliente</h3>
   <div class="f"><label for="nNome">Nome do cliente</label><input id="nNome" autocomplete="off" placeholder="Ex.: METALURGICA SILVA"></div>
@@ -789,6 +795,7 @@ $('rPdf').addEventListener('click', async () => {
       rmsg('Gerando PDF…'); const { doc, nome } = await gerarPdf(); relFile = new File([doc.output('blob')], nome, { type: 'application/pdf' });
       $('rShare').hidden = false; const st = await compartilhar(relFile);
       rmsg(st === 'ok' ? `${nome}: escolha onde salvar no menu que abriu (Drive, Arquivos, WhatsApp…).` : st === 'cancelado' ? 'Cancelado. Toque em "Enviar PDF" para abrir o menu de novo.' : `${nome} baixado na pasta Downloads.`);
+      nuvemGuardar(relFile, nome, relMes()).then(t => { if (t) rmsg($('rMsg').textContent + ' ' + t); });
       return;
     }
     const h = await pedirLocal(relNome());
@@ -797,13 +804,85 @@ $('rPdf').addEventListener('click', async () => {
     const naPasta = await gravar(h, blob, nome);
     $('rShare').hidden = !(navigator.canShare && navigator.canShare({ files: [relFile] }));
     rmsg(naPasta ? `Salvo em ${h.name}.` : `${nome} baixado.` + dicaPasta());
+    nuvemGuardar(blob, nome, relMes()).then(t => { if (t) rmsg($('rMsg').textContent + ' ' + t); });
   } catch (e) { rmsg(e.message === 'cancelado' ? 'Salvamento cancelado.' : 'Erro: ' + e.message, e.message !== 'cancelado'); }
 });
 $('rShare').addEventListener('click', async () => { if (relFile) try { await navigator.share({ files: [relFile], title: relFile.name }); } catch (e) {} });
 
+// ---------- envio para o Drive da empresa (Google Apps Script) ----------
+// O PDF entra numa fila no celular (IndexedDB) e sai dela só quando o Drive confirma que gravou.
+const relMes = () => ([...$('rDias').querySelectorAll('input:checked')].map(x => x.value).sort()[0] || '').slice(0, 7);
+const filaDb = () => new Promise((ok, no) => {
+  const r = indexedDB.open('ehtech-fila', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('pdf', { keyPath: 'id' });
+  r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+});
+const filaOp = async (modo, fn) => { const db = await filaDb();
+  return new Promise((ok, no) => { const tx = db.transaction('pdf', modo), q = fn(tx.objectStore('pdf'));
+    tx.oncomplete = () => ok(q && q.result); tx.onerror = () => no(tx.error); }); };
+const filaAdd = it => filaOp('readwrite', st => st.put(it));
+const filaTodos = () => filaOp('readonly', st => st.getAll()).catch(() => []);
+const filaDel = id => filaOp('readwrite', st => st.delete(id));
+const paraB64 = blob => new Promise((ok, no) => { const fr = new FileReader();
+  fr.onload = () => ok(String(fr.result).split(',')[1]); fr.onerror = () => no(fr.error); fr.readAsDataURL(blob); });
+const nuvemOn = () => !!(cfg.nuvemUrl && cfg.nuvemChave && cfg.tecnico);
+async function nuvemPost(dados, url = cfg.nuvemUrl, tecnico = cfg.tecnico, chave = cfg.nuvemChave) {
+  let r;
+  try { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(Object.assign({ tecnico, chave }, dados)) }); }
+  catch (e) { throw new Error('sem conexão com o Drive'); }
+  let j; try { j = await r.json(); } catch (e) { throw new Error('o endereço do envio não respondeu como esperado'); }
+  if (!j.ok) throw Object.assign(new Error(j.erro || 'envio recusado'), { recusado: true });
+  return j;
+}
+let enviando = null;
+function filaEnviar() {
+  if (!enviando) enviando = (async () => {
+    let n = 0, erro = '';
+    if (nuvemOn() && navigator.onLine !== false) {
+      for (const it of (await filaTodos()).sort((a, b) => a.criado < b.criado ? -1 : 1)) {
+        try { await nuvemPost({ id: it.id, nome: it.nome, mes: it.mes, pdf: it.pdf }); await filaDel(it.id); n++; }
+        catch (e) { erro = e.message; break; }
+      }
+    }
+    const pend = (await filaTodos()).length;
+    nuvemInfo(pend, n, erro);
+    return { enviados: n, pendentes: pend, erro };
+  })().finally(() => { enviando = null; });
+  return enviando;
+}
+async function nuvemGuardar(blob, nome, mes) {
+  if (!nuvemOn()) return '';
+  try { await filaAdd({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), nome, mes, criado: Date.now(), pdf: await paraB64(blob) }); }
+  catch (e) { return 'Não consegui pôr o PDF na fila do Drive: ' + e.message; }
+  if (enviando) await enviando;
+  const r = await filaEnviar();
+  if (!r.pendentes) return 'Enviado para o Drive.';
+  return r.erro && r.erro !== 'sem conexão com o Drive'
+    ? `Drive: ${r.erro} (${r.pendentes} na fila).`
+    : `Sem internet agora: ${r.pendentes} PDF(s) na fila, vão sozinhos quando a conexão voltar.`;
+}
+async function nuvemInfo(pend, n, erro) {
+  if (pend == null) pend = (await filaTodos()).length;
+  const el = $('nuvMsg'); if (!el) return;
+  el.className = 'msg' + (erro && erro !== 'sem conexão com o Drive' ? ' err' : '');
+  el.textContent = (n ? `${n} enviado(s). ` : '') + (pend ? `${pend} PDF(s) esperando envio.` + (erro ? ` (${erro})` : '') : (nuvemOn() ? 'Nada pendente.' : ''));
+}
+$('bNuvTeste').addEventListener('click', async () => {
+  const url = $('c_nuvemUrl').value.trim(), chave = $('c_nuvemChave').value.trim().toUpperCase(), tec = $('c_tecnico').value.trim();
+  const el = $('nuvMsg');
+  if (!url || !chave || !tec) { el.className = 'msg err'; el.textContent = 'Preencha nome do técnico, endereço e chave.'; return; }
+  el.className = 'msg'; el.textContent = 'Testando…';
+  try { const j = await nuvemPost({ teste: true }, url, tec, chave); el.textContent = `Funcionando: técnico ${j.tecnico}. Toque em Salvar para guardar.`; }
+  catch (e) { el.className = 'msg err'; el.textContent = 'Falhou: ' + e.message; }
+});
+$('bNuvFila').addEventListener('click', () => { $('nuvMsg').className = 'msg'; $('nuvMsg').textContent = 'Enviando…'; filaEnviar(); });
+window.addEventListener('online', () => filaEnviar());
+setTimeout(() => filaEnviar(), 4000);
+
 // ajustes
 $('cfgF').innerHTML = Object.entries(CFGL).map(([k, l]) => `<div class="f"><label for="c_${k}">${l}</label><input id="c_${k}" type="number" step="any" inputmode="decimal"></div>`).join('');
-const APP_VER = '1.9';
+const APP_VER = '2.0';
 function diag() {
   const ua = navigator.userAgent, chrome = (ua.match(/Chrome\/(\d+)/) || [])[1], fx = /Firefox/.test(ua), sam = /SamsungBrowser/.test(ua);
   const nav = sam ? 'Samsung Internet' : fx ? 'Firefox' : chrome ? 'Chrome ' + chrome : 'navegador';
@@ -811,11 +890,11 @@ function diag() {
   return `Versão do app: ${APP_VER} · ${nav} · ${modo} · Salvar como: ${podeEscolher ? 'sim' : 'não'}`;
 }
 $('bCfg').addEventListener('click', () => { $('diag').textContent = diag(); });
-$('bCfg').addEventListener('click', () => { for (const k in CFGL) $('c_' + k).value = cfg[k]; $('c_tecnico').value = cfg.tecnico; $('c_tit60').value = cfg.tit60; $('c_marca').value = cfg.marca === false ? '0' : '1'; $('c_modo').value = cfg.modo || (podeShare && celular ? 'compartilhar' : 'baixar'); $('c_modo').disabled = !podeShare; $('dlg').showModal(); });
+$('bCfg').addEventListener('click', () => { for (const k in CFGL) $('c_' + k).value = cfg[k]; $('c_tecnico').value = cfg.tecnico; $('c_tit60').value = cfg.tit60; $('c_marca').value = cfg.marca === false ? '0' : '1'; $('c_modo').value = cfg.modo || (podeShare && celular ? 'compartilhar' : 'baixar'); $('c_modo').disabled = !podeShare; $('c_nuvemUrl').value = cfg.nuvemUrl || ''; $('c_nuvemChave').value = cfg.nuvemChave || ''; nuvemInfo(); $('dlg').showModal(); });
 $('dlg').addEventListener('close', () => {
   const v = $('dlg').returnValue;
-  if (v === 'ok') { for (const k in CFGL) { const x = parseFloat($('c_' + k).value); if (!isNaN(x)) cfg[k] = x; } cfg.tecnico = $('c_tecnico').value.trim(); cfg.modo = $('c_modo').value; cfg.marca = $('c_marca').value === '1'; cfg.tit60 = $('c_tit60').value.trim() || 'Horas 50%'; SS('cfg', cfg); }
-  if (v === 'reset') { const t = cfg.tecnico; cfg = Object.assign({}, CFG0, { tecnico: t }); SS('cfg', { tecnico: t }); }
+  if (v === 'ok') { for (const k in CFGL) { const x = parseFloat($('c_' + k).value); if (!isNaN(x)) cfg[k] = x; } cfg.tecnico = $('c_tecnico').value.trim(); cfg.modo = $('c_modo').value; cfg.marca = $('c_marca').value === '1'; cfg.tit60 = $('c_tit60').value.trim() || 'Horas 50%'; cfg.nuvemUrl = $('c_nuvemUrl').value.trim(); cfg.nuvemChave = $('c_nuvemChave').value.trim().toUpperCase(); SS('cfg', cfg); filaEnviar(); }
+  if (v === 'reset') { const keep = { tecnico: cfg.tecnico, nuvemUrl: cfg.nuvemUrl, nuvemChave: cfg.nuvemChave }; cfg = Object.assign({}, CFG0, keep); SS('cfg', keep); }
   run();
 });
 
