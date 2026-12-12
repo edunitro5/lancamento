@@ -159,6 +159,9 @@ dialog form{padding:18px}
 <dialog id="dlg"><form method="dialog" id="fCfg">
   <h2 style="margin:0 0 12px;font:700 22px 'Roboto Condensed','Arial Narrow',sans-serif">Ajustes</h2>
   <div class="city" id="diag" style="margin:-4px 0 12px"></div>
+  <div class="f"><label for="c_modo">Ao tocar em Baixar PDF / Baixar Excel</label><select id="c_modo">
+    <option value="compartilhar">Abrir o menu Compartilhar (escolher Drive, Arquivos, WhatsApp…)</option>
+    <option value="baixar">Baixar (pasta Downloads ou a pasta escolhida abaixo)</option></select></div>
   <div class="f"><label>Pasta para salvar PDF e Excel</label>
     <div class="city" id="pastaInfo">Perguntar a cada vez</div>
     <div class="btns" style="margin-top:6px"><button class="btn sec" type="button" id="bPasta">Escolher pasta</button><button class="btn sec" type="button" id="bPastaX">Perguntar a cada vez</button></div>
@@ -341,7 +344,7 @@ function renderHist() {
     return `<div class="mes"><h3>${MESES[M - 1]} ${Y}</h3>` +
       itens.map(([h, k]) => `<div class="hi"><div><b>${esc(h.i.dt.split('-').reverse().join('/'))}</b> · ${esc(h.i.cli)} · ${fmt(h.r.J)}–${fmt(h.r.AK)}${h.r.alarm ? ' · <span style="color:var(--acc)">alarme</span>' : ''}<br><span class="city">HV ${h.r.hv.map(fh).join(' / ')} · HT ${h.r.ht.map(fh).join(' / ')} · ${esc(brl(h.r.total))}</span></div><div><button class="x" type="button" data-e="${k}">Abrir</button><button class="x" type="button" data-d="${k}">Apagar</button></div></div>`).join('') +
       `<div class="tot">${brl(tot)}</div><div class="city" style="text-align:right">Total estimado de ${itens.length} dia(s)</div>
-      <div class="btns"><button class="btn" type="button" data-x="${ym}">Baixar Excel de ${MESES[M - 1].toLowerCase()}</button><button class="btn sec" type="button" data-s="1" hidden>Enviar Excel</button></div></div>`;
+      <div class="btns"><button class="btn" type="button" data-x="${ym}">${typeof modoShare === 'function' && modoShare() ? 'Salvar / enviar Excel de ' : 'Baixar Excel de '}${MESES[M - 1].toLowerCase()}</button><button class="btn sec" type="button" data-s="1" hidden>Enviar Excel</button></div></div>`;
   }).join('');
 }
 const say = t => { $('msg').textContent = t; setTimeout(() => { if ($('msg').textContent === t) $('msg').textContent = ''; }, 2500); };
@@ -497,6 +500,14 @@ async function gravar(dest, blob, nome) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); return false;
 }
+const podeShare = (() => { try { return !!(navigator.canShare && navigator.canShare({ files: [new File(['x'], 'a.pdf', { type: 'application/pdf' })] })); } catch (e) { return false; } })();
+const celular = /Android|iPhone|iPad/i.test(navigator.userAgent);
+const modoShare = () => podeShare && (cfg.modo || (celular ? 'compartilhar' : 'baixar')) === 'compartilhar';
+// abre o menu Compartilhar; se o celular recusar, baixa normalmente
+async function compartilhar(file) {
+  try { await navigator.share({ files: [file], title: file.name }); return 'ok'; }
+  catch (e) { if (e && e.name === 'AbortError') return 'cancelado'; await gravar(null, file, file.name); return 'baixado'; }
+}
 let lastFile = null;
 $('hist').addEventListener('click', async e => {
   const ym = e.target.dataset.x, sh = e.target.dataset.s;
@@ -505,6 +516,13 @@ $('hist').addEventListener('click', async e => {
     return;
   }
   if (!ym) return;
+  if (modoShare()) {
+    try { say('Gerando Excel…'); const r = await excelMes(ym); lastFile = new File([r.blob], r.nome, { type: r.blob.type });
+      const st = await compartilhar(lastFile), b = e.target.parentElement.querySelector('[data-s]'); if (b) b.hidden = false;
+      say(st === 'ok' ? `${r.nome}: escolha onde salvar no menu que abriu.` : st === 'cancelado' ? 'Cancelado. Toque em "Enviar Excel" para abrir o menu de novo.' : `${r.nome} baixado na pasta Downloads.`);
+    } catch (err) { say('Erro ao gerar o Excel: ' + err.message); }
+    return;
+  }
   try {
     const [Y, Mo] = ym.split('-').map(Number);
     const h = await pedirLocal(`LANÇAMENTOS ${MESES[Mo - 1]} ${String(Y).slice(2)}.xlsx`);
@@ -595,7 +613,7 @@ $('bRel').addEventListener('click', () => {
   const cs = relClientes(); if (!cs.length) { say('Salve pelo menos um dia antes de gerar o relatório.'); return; }
   $('rCli').innerHTML = cs.map(c => `<option>${esc(c)}</option>`).join('');
   $('rNum').value = (LS('relNum') || 0) + 1; ['rCham', 'rDesc', 'rMat', 'rObs', 'rNome', 'rCargo'].forEach(id => $(id).value = ''); rAc.set(true);
-  $('rTec').value = cfg.tecnico || ''; relDias(); rmsg(''); $('rShare').hidden = true; $('dRel').showModal(); requestAnimationFrame(() => { sigC.init(false); sigT.init(true); });
+  $('rTec').value = cfg.tecnico || ''; $('rPdf').textContent = modoShare() ? 'Salvar / enviar PDF' : 'Baixar PDF'; relDias(); rmsg(''); $('rShare').hidden = true; $('dRel').showModal(); requestAnimationFrame(() => { sigC.init(false); sigT.init(true); });
 });
 $('rCli').addEventListener('change', relDias);
 $('rClose').addEventListener('click', () => $('dRel').close());
@@ -731,6 +749,12 @@ let relFile = null;
 $('rPdf').addEventListener('click', async () => {
   try {
     if (![...$('rDias').querySelectorAll('input:checked')].length) throw new Error('Marque pelo menos um dia.');
+    if (modoShare()) {
+      rmsg('Gerando PDF…'); const { doc, nome } = await gerarPdf(); relFile = new File([doc.output('blob')], nome, { type: 'application/pdf' });
+      $('rShare').hidden = false; const st = await compartilhar(relFile);
+      rmsg(st === 'ok' ? `${nome}: escolha onde salvar no menu que abriu (Drive, Arquivos, WhatsApp…).` : st === 'cancelado' ? 'Cancelado. Toque em "Enviar PDF" para abrir o menu de novo.' : `${nome} baixado na pasta Downloads.`);
+      return;
+    }
     const h = await pedirLocal(relNome());
     rmsg('Gerando PDF…'); const { doc, nome } = await gerarPdf(); const blob = doc.output('blob');
     relFile = new File([blob], nome, { type: 'application/pdf' });
@@ -743,7 +767,7 @@ $('rShare').addEventListener('click', async () => { if (relFile) try { await nav
 
 // ajustes
 $('cfgF').innerHTML = Object.entries(CFGL).map(([k, l]) => `<div class="f"><label for="c_${k}">${l}</label><input id="c_${k}" type="number" step="any" inputmode="decimal"></div>`).join('');
-const APP_VER = '22';
+const APP_VER = '23';
 function diag() {
   const ua = navigator.userAgent, chrome = (ua.match(/Chrome\/(\d+)/) || [])[1], fx = /Firefox/.test(ua), sam = /SamsungBrowser/.test(ua);
   const nav = sam ? 'Samsung Internet' : fx ? 'Firefox' : chrome ? 'Chrome ' + chrome : 'navegador';
@@ -751,10 +775,10 @@ function diag() {
   return `Versão do app: ${APP_VER} · ${nav} · ${modo} · Salvar como: ${podeEscolher ? 'sim' : 'não'} · Escolher pasta: ${podePasta ? 'sim' : 'não'}`;
 }
 $('bCfg').addEventListener('click', () => { $('diag').textContent = diag(); });
-$('bCfg').addEventListener('click', () => { for (const k in CFGL) $('c_' + k).value = cfg[k]; $('c_tecnico').value = cfg.tecnico; $('c_tit60').value = cfg.tit60; $('dlg').showModal(); });
+$('bCfg').addEventListener('click', () => { for (const k in CFGL) $('c_' + k).value = cfg[k]; $('c_tecnico').value = cfg.tecnico; $('c_tit60').value = cfg.tit60; $('c_modo').value = cfg.modo || (podeShare && celular ? 'compartilhar' : 'baixar'); $('c_modo').disabled = !podeShare; $('dlg').showModal(); });
 $('dlg').addEventListener('close', () => {
   const v = $('dlg').returnValue;
-  if (v === 'ok') { for (const k in CFGL) { const x = parseFloat($('c_' + k).value); if (!isNaN(x)) cfg[k] = x; } cfg.tecnico = $('c_tecnico').value.trim(); cfg.tit60 = $('c_tit60').value.trim() || 'Horas 50%'; SS('cfg', cfg); }
+  if (v === 'ok') { for (const k in CFGL) { const x = parseFloat($('c_' + k).value); if (!isNaN(x)) cfg[k] = x; } cfg.tecnico = $('c_tecnico').value.trim(); cfg.modo = $('c_modo').value; cfg.tit60 = $('c_tit60').value.trim() || 'Horas 50%'; SS('cfg', cfg); }
   if (v === 'reset') { const t = cfg.tecnico; cfg = Object.assign({}, CFG0, { tecnico: t }); SS('cfg', { tecnico: t }); }
   run();
 });
