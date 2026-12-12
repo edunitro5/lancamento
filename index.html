@@ -66,6 +66,7 @@ td.n{font:700 20px "Roboto Condensed","Arial Narrow",sans-serif}
 .hi{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
 .hi .x{border:0;background:none;color:var(--mut);font-size:15px;min-height:40px}
 .empty{color:var(--mut)}
+.aviso{background:#fde3d2;color:#8a3200;border-bottom:1px solid #f2711c;padding:10px max(4vw,16px);font-weight:600;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}.aviso[hidden]{display:none}.aviso button{min-height:38px;border:0;border-radius:8px;background:#f2711c;color:#fff;font:600 14px system-ui,sans-serif;padding:0 12px}
 dialog.full{width:min(720px,100vw);max-height:100dvh}
 textarea{width:100%;font:16px system-ui,Roboto,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 12px;resize:vertical}
 .dh{margin:0 0 12px;font:700 22px 'Roboto Condensed','Arial Narrow',sans-serif}
@@ -85,6 +86,7 @@ dialog form{padding:18px}
 </head>
 <body>
 <header><div class="brand"><img src="data:image/jpeg;base64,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" alt="EH Tech Automation Works" width="52" height="52"><div><h1>Lançamento do dia</h1><small>EH Tech · Automation Works</small></div></div><button id="bCfg" type="button">Ajustes</button></header>
+<div id="bkAviso" class="aviso" hidden></div>
 <main>
 <section class="card" aria-label="Dados do dia">
   <div class="row">
@@ -159,6 +161,10 @@ dialog form{padding:18px}
 <dialog id="dlg"><form method="dialog" id="fCfg">
   <h2 style="margin:0 0 12px;font:700 22px 'Roboto Condensed','Arial Narrow',sans-serif">Ajustes</h2>
   <div class="city" id="diag" style="margin:-4px 0 12px"></div>
+  <div class="f"><label>Backup dos dados</label>
+    <div class="city" id="bkInfo"></div>
+    <div class="btns" style="margin-top:6px"><button class="btn sec" type="button" id="bBk">Fazer backup</button><label class="btn sec" style="display:inline-flex;align-items:center;cursor:pointer;margin:0">Restaurar backup<input type="file" id="bkFile" accept=".json,application/json" hidden></label></div>
+    <div class="msg" id="bkMsg" role="status"></div></div>
   <div class="f"><label for="c_modo">Ao tocar em Baixar PDF / Baixar Excel</label><select id="c_modo">
     <option value="compartilhar">Abrir o menu Compartilhar (escolher Drive, Arquivos, WhatsApp…)</option>
     <option value="baixar">Baixar na pasta Downloads</option></select></div>
@@ -355,7 +361,7 @@ $('bSave').addEventListener('click', () => {
   if (!last || last.err || last.wait) { say('Preencha cliente, chegada e saída.'); return; }
   const i = inp(); const k = hist.findIndex(h => h.i.dt === i.dt && h.i.cli === i.cli);
   if (k >= 0) hist[k] = { i, r: last }; else hist.push({ i, r: last });
-  recalcHist(); renderHist(); run(); say('Dia salvo.');
+  recalcHist(); renderHist(); run(); say('Dia salvo.'); if (typeof bkAviso === 'function') bkAviso();
 });
 $('bClear').addEventListener('click', () => { load({ dt: $('dt').value, cli: '', fer: false, dor: false, che: '', sai: '' }); });
 let delArm = false;
@@ -754,7 +760,7 @@ $('rShare').addEventListener('click', async () => { if (relFile) try { await nav
 
 // ajustes
 $('cfgF').innerHTML = Object.entries(CFGL).map(([k, l]) => `<div class="f"><label for="c_${k}">${l}</label><input id="c_${k}" type="number" step="any" inputmode="decimal"></div>`).join('');
-const APP_VER = '1.0';
+const APP_VER = '1.1';
 function diag() {
   const ua = navigator.userAgent, chrome = (ua.match(/Chrome\/(\d+)/) || [])[1], fx = /Firefox/.test(ua), sam = /SamsungBrowser/.test(ua);
   const nav = sam ? 'Samsung Internet' : fx ? 'Firefox' : chrome ? 'Chrome ' + chrome : 'navegador';
@@ -773,7 +779,56 @@ $('dlg').addEventListener('close', () => {
 const dr = LS('draft');
 const today = new Date(); const iso = new Date(today - today.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 if (dr) load(Object.assign(dr, { dt: dr.dt || iso })); else { $('dt').value = iso; run(); }
-renderHist();
+// ---------- backup e restauração ----------
+const BK_CHAVES = ['hist', 'extra', 'cfg', 'relCli', 'relNum', 'sigTec'];
+const bkMsg = (t, bad) => { $('bkMsg').textContent = t; $('bkMsg').className = 'msg' + (bad ? ' err' : ''); };
+const dataBR = iso => iso ? new Date(iso).toLocaleDateString('pt-BR') : 'nunca';
+function bkInfo() { const u = LS('ultBackup'); $('bkInfo').textContent = `Último backup: ${dataBR(u)} · ${hist.length} dia(s) salvos · ${extra.cli.length} cliente(s) acrescentado(s)`; }
+function bkAviso() {
+  const u = LS('ultBackup'), dias = u ? (Date.now() - new Date(u)) / 864e5 : Infinity, el = $('bkAviso');
+  if (hist.length && (u ? dias > 7 : hist.length >= 5)) { el.hidden = false; el.innerHTML = `<span>${u ? 'Faz ' + Math.floor(dias) + ' dias desde o último backup.' : 'Você ainda não fez backup dos dados.'}</span><button type="button" id="bkAgora">Fazer backup</button>`; $('bkAgora').onclick = () => fazerBackup(true); }
+  else el.hidden = true;
+}
+async function fazerBackup(doAviso) {
+  const dados = {}; BK_CHAVES.forEach(k => dados[k] = LS(k));
+  const hoje = new Date().toISOString().slice(0, 10), nome = `Backup Lancamento ${hoje}.json`;
+  const blob = new Blob([JSON.stringify({ app: 'lancamento-ehtech', versao: APP_VER, criado: new Date().toISOString(), dados })], { type: 'application/json' });
+  const file = new File([blob], nome, { type: 'application/json' });
+  let ok = true;
+  try {
+    if (modoShare()) { const st = await compartilhar(file); ok = st !== 'cancelado'; }
+    else { const h = await pedirLocal(nome); await gravar(h, blob, nome); }
+  } catch (e) { ok = false; }
+  if (ok) { SS('ultBackup', new Date().toISOString()); bkAviso(); bkInfo(); }
+  const t = ok ? `Backup gerado: ${nome}. Guarde no Drive, no e-mail ou no WhatsApp.` : 'Backup cancelado.';
+  if (doAviso) say(t); else bkMsg(t, !ok);
+}
+$('bBk').addEventListener('click', () => fazerBackup(false));
+$('bkFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const j = JSON.parse(await f.text()); if (j.app !== 'lancamento-ehtech' || !j.dados) throw new Error('arquivo não é um backup deste app');
+    const d = j.dados;
+    // junta com o que já existe (não apaga nada do celular)
+    const chave = h => h.i.dt + '|' + (h.i.cli || '').toUpperCase(); const tem = new Set(hist.map(chave)); let novos = 0;
+    for (const h of d.hist || []) if (!tem.has(chave(h))) { hist.push(h); novos++; }
+    const ex = d.extra || { cli: [], cid: {} }; const nomes = new Set(extra.cli.map(([n]) => n.toUpperCase())); let nc = 0;
+    for (const c of ex.cli || []) if (!nomes.has(c[0].toUpperCase())) { extra.cli.push(c); nc++; }
+    extra.cid = Object.assign({}, ex.cid || {}, extra.cid); SS('extra', extra); rebuildData(); renderExtra();
+    if (d.cfg) { cfg = Object.assign({}, CFG0, d.cfg, LS('cfg') || {}); SS('cfg', cfg); }
+    if (d.relCli) SS('relCli', Object.assign({}, d.relCli, LS('relCli') || {}));
+    if (d.relNum) SS('relNum', Math.max(d.relNum, LS('relNum') || 0));
+    if (d.sigTec && !LS('sigTec')) SS('sigTec', d.sigTec);
+    if (!LS('ultBackup') && j.criado) SS('ultBackup', j.criado);
+    recalcHist(); renderHist(); run(); bkInfo(); bkAviso();
+    bkMsg(`Backup de ${dataBR(j.criado)} restaurado: ${novos} dia(s) e ${nc} cliente(s) recuperados.`);
+  } catch (err) { bkMsg('Não foi possível restaurar: ' + err.message, 1); }
+});
+$('bCfg').addEventListener('click', bkInfo);
+// pede ao navegador para não apagar os dados sozinho
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
+
+renderHist(); bkAviso();
 if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {} }
 }
 </script>
