@@ -159,6 +159,10 @@ dialog form{padding:18px}
 <dialog id="dlg"><form method="dialog" id="fCfg">
   <h2 style="margin:0 0 12px;font:700 22px 'Roboto Condensed','Arial Narrow',sans-serif">Ajustes</h2>
   <div class="city" id="diag" style="margin:-4px 0 12px"></div>
+  <div class="f"><label>Pasta para salvar PDF e Excel</label>
+    <div class="city" id="pastaInfo">Perguntar a cada vez</div>
+    <div class="btns" style="margin-top:6px"><button class="btn sec" type="button" id="bPasta">Escolher pasta</button><button class="btn sec" type="button" id="bPastaX">Perguntar a cada vez</button></div>
+    <div class="msg" id="pastaMsg" role="status"></div></div>
   <div class="g3">
     <div class="f"><label for="c_tecnico">Nome do técnico (relatório)</label><input id="c_tecnico"></div>
     <div class="f"><label for="c_tit60">Título da faixa extra (relatório)</label><input id="c_tit60"></div>
@@ -451,24 +455,45 @@ async function excelMes(ym) {
 // ---------- salvar arquivo: pergunta a pasta quando o aparelho permite ----------
 const podeEscolher = typeof window.showSaveFilePicker === 'function';
 const DICA0 = ' Para escolher a pasta no celular, ligue no Chrome: Configurações → Downloads → "Perguntar onde salvar arquivos".';
-const dicaPasta = () => erroPasta ? ` A janela de escolher a pasta não abriu (${erroPasta}).` : DICA0;
+const dicaPasta = () => erroPasta ? ` Não foi possível salvar na pasta (${erroPasta}).` + (podePasta ? ' Tente definir a pasta em Ajustes.' : '') : DICA0;
 let erroPasta = '';
-async function pedirLocal(nome, tipo, ext, desc) {
+// pasta escolhida em Ajustes (guardada no IndexedDB do navegador)
+const idb = (modo, fn) => new Promise((ok, no) => { try { const rq = indexedDB.open('lancamento', 1); rq.onupgradeneeded = () => rq.result.createObjectStore('kv');
+  rq.onsuccess = () => { const tx = rq.result.transaction('kv', modo); const r = fn(tx.objectStore('kv')); tx.oncomplete = () => ok(r && r.result); tx.onerror = () => no(tx.error); }; rq.onerror = () => no(rq.error); } catch (e) { no(e); } });
+const pastaGet = () => idb('readonly', st => st.get('pasta')).catch(() => null);
+const pastaSet = h => idb('readwrite', st => h ? st.put(h, 'pasta') : st.delete('pasta')).catch(() => null);
+const podePasta = typeof window.showDirectoryPicker === 'function';
+async function mostrarPasta() { const h = await pastaGet(); $('pastaInfo').textContent = h ? 'Salvando em: ' + h.name : (podeEscolher ? 'Perguntar a cada vez' : 'Pasta Downloads (padrão do navegador)'); }
+$('bPasta').addEventListener('click', async () => {
+  $('pastaMsg').className = 'msg';
+  if (!podePasta) { $('pastaMsg').className = 'msg err'; $('pastaMsg').textContent = 'Este navegador não permite escolher pasta.'; return; }
+  try { const h = await window.showDirectoryPicker({ id: 'ehtech', mode: 'readwrite' }); await pastaSet(h); await mostrarPasta(); $('pastaMsg').textContent = 'Pasta definida: ' + h.name; }
+  catch (e) { if (e.name !== 'AbortError') { $('pastaMsg').className = 'msg err'; $('pastaMsg').textContent = `Não foi possível escolher a pasta (${e.name}: ${e.message})`; } }
+});
+$('bPastaX').addEventListener('click', async () => { await pastaSet(null); await mostrarPasta(); $('pastaMsg').className = 'msg'; $('pastaMsg').textContent = 'Voltou ao padrão.'; });
+$('bCfg').addEventListener('click', mostrarPasta);
+
+// destino do arquivo: pasta de Ajustes → janela "Salvar como" → download normal
+async function pedirLocal(nome) {
   erroPasta = '';
-  if (!podeEscolher) return null;
-  const tentativas = [
-    { suggestedName: nome, types: [{ description: desc, accept: { [tipo]: [ext] } }] },
-    { suggestedName: nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '') },   // sem tipo e sem acento
-    {}                                                                              // o mais simples possível
-  ];
-  for (const op of tentativas) {
-    try { return await window.showSaveFilePicker(op); }
-    catch (e) { if (e && e.name === 'AbortError') throw new Error('cancelado'); erroPasta = `${e && e.name}: ${e && e.message}`; }
+  const dir = await pastaGet();
+  if (dir) {
+    try { let p = await dir.queryPermission({ mode: 'readwrite' }); if (p !== 'granted') p = await dir.requestPermission({ mode: 'readwrite' });
+      if (p === 'granted') return { dir }; erroPasta = 'permissão da pasta negada'; } catch (e) { erroPasta = `${e.name}: ${e.message}`; }
+    return null;
   }
-  return null;
+  if (!podeEscolher) return null;
+  try { return { file: await window.showSaveFilePicker({ suggestedName: nome }) }; }
+  catch (e) { if (e && e.name === 'AbortError') throw new Error('cancelado'); erroPasta = `${e.name}: ${e.message}`; return null; }
 }
-async function gravar(handle, blob, nome) {
-  if (handle) { const w = await handle.createWritable(); await w.write(blob); await w.close(); return true; }
+async function gravar(dest, blob, nome) {
+  if (dest && dest.dir) {   // grava na pasta escolhida, sem sobrescrever
+    let n = nome, k = 2; const base = nome.replace(/(\.[^.]+)$/, ''), ext = (nome.match(/\.[^.]+$/) || [''])[0];
+    while (true) { try { await dest.dir.getFileHandle(n); n = `${base} (${k++})${ext}`; } catch (e) { break; } }
+    const fh = await dest.dir.getFileHandle(n, { create: true }), w = await fh.createWritable(); await w.write(blob); await w.close();
+    dest.name = `${dest.dir.name}/${n}`; return true;
+  }
+  if (dest && dest.file) { const w = await dest.file.createWritable(); await w.write(blob); await w.close(); dest.name = dest.file.name; return true; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); return false;
 }
@@ -482,12 +507,12 @@ $('hist').addEventListener('click', async e => {
   if (!ym) return;
   try {
     const [Y, Mo] = ym.split('-').map(Number);
-    const h = await pedirLocal(`LANÇAMENTOS ${MESES[Mo - 1]} ${String(Y).slice(2)}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '.xlsx', 'Planilha Excel');
+    const h = await pedirLocal(`LANÇAMENTOS ${MESES[Mo - 1]} ${String(Y).slice(2)}.xlsx`);
     say('Gerando Excel…');
     const r = await excelMes(ym);
     lastFile = new File([r.blob], r.nome, { type: r.blob.type });
     const naPasta = await gravar(h, r.blob, r.nome);
-    say(`${naPasta ? h.name : r.nome} ${naPasta ? 'salvo na pasta escolhida' : 'baixado'} com ${r.n} dia(s).` + (r.fora.length ? ` ${r.fora.length} lançamento(s) não couberam (mais de 3 no mesmo dia).` : '') + (naPasta ? '' : dicaPasta()));
+    say(`${naPasta ? h.name : r.nome} ${naPasta ? 'salvo' : 'baixado'} com ${r.n} dia(s).` + (r.fora.length ? ` ${r.fora.length} lançamento(s) não couberam (mais de 3 no mesmo dia).` : '') + (naPasta ? '' : dicaPasta()));
     const b = e.target.parentElement.querySelector('[data-s]');
     if (b && navigator.canShare && navigator.canShare({ files: [lastFile] })) b.hidden = false;
   } catch (err) { say(err.message === 'cancelado' ? 'Salvamento cancelado.' : 'Erro ao gerar o Excel: ' + err.message); }
@@ -706,24 +731,24 @@ let relFile = null;
 $('rPdf').addEventListener('click', async () => {
   try {
     if (![...$('rDias').querySelectorAll('input:checked')].length) throw new Error('Marque pelo menos um dia.');
-    const h = await pedirLocal(relNome(), 'application/pdf', '.pdf', 'Relatório em PDF');
+    const h = await pedirLocal(relNome());
     rmsg('Gerando PDF…'); const { doc, nome } = await gerarPdf(); const blob = doc.output('blob');
     relFile = new File([blob], nome, { type: 'application/pdf' });
     const naPasta = await gravar(h, blob, nome);
     $('rShare').hidden = !(navigator.canShare && navigator.canShare({ files: [relFile] }));
-    rmsg(naPasta ? `${h.name} salvo na pasta escolhida.` : `${nome} baixado.` + dicaPasta());
+    rmsg(naPasta ? `Salvo em ${h.name}.` : `${nome} baixado.` + dicaPasta());
   } catch (e) { rmsg(e.message === 'cancelado' ? 'Salvamento cancelado.' : 'Erro: ' + e.message, e.message !== 'cancelado'); }
 });
 $('rShare').addEventListener('click', async () => { if (relFile) try { await navigator.share({ files: [relFile], title: relFile.name }); } catch (e) {} });
 
 // ajustes
 $('cfgF').innerHTML = Object.entries(CFGL).map(([k, l]) => `<div class="f"><label for="c_${k}">${l}</label><input id="c_${k}" type="number" step="any" inputmode="decimal"></div>`).join('');
-const APP_VER = '21';
+const APP_VER = '22';
 function diag() {
   const ua = navigator.userAgent, chrome = (ua.match(/Chrome\/(\d+)/) || [])[1], fx = /Firefox/.test(ua), sam = /SamsungBrowser/.test(ua);
   const nav = sam ? 'Samsung Internet' : fx ? 'Firefox' : chrome ? 'Chrome ' + chrome : 'navegador';
   const modo = window.matchMedia('(display-mode: standalone)').matches ? 'app instalado' : location.protocol === 'file:' ? 'arquivo HTML' : 'site';
-  return `Versão do app: ${APP_VER} · ${nav} · ${modo} · Escolher pasta ao salvar: ${podeEscolher ? 'disponível' : 'não disponível neste navegador'}`;
+  return `Versão do app: ${APP_VER} · ${nav} · ${modo} · Salvar como: ${podeEscolher ? 'sim' : 'não'} · Escolher pasta: ${podePasta ? 'sim' : 'não'}`;
 }
 $('bCfg').addEventListener('click', () => { $('diag').textContent = diag(); });
 $('bCfg').addEventListener('click', () => { for (const k in CFGL) $('c_' + k).value = cfg[k]; $('c_tecnico').value = cfg.tecnico; $('c_tit60').value = cfg.tit60; $('dlg').showModal(); });
