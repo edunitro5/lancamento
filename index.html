@@ -446,6 +446,20 @@ async function excelMes(ym) {
   Object.assign(sh, { m: 8, crc: crc32(raw), us: raw.length, cs: comp.length, data: comp });
   return { blob: zip(ents), nome: `LANÇAMENTOS ${MESES[M - 1]} ${String(Y).slice(2)}.xlsx`, n: dias.length - fora.length, fora };
 }
+
+// ---------- salvar arquivo: pergunta a pasta quando o aparelho permite ----------
+const podeEscolher = typeof window.showSaveFilePicker === 'function';
+const DICA_PASTA = ' Para escolher a pasta no celular, ligue no Chrome: Configurações → Downloads → "Perguntar onde salvar arquivos".';
+async function pedirLocal(nome, tipo, ext, desc) {
+  if (!podeEscolher) return null;
+  try { return await window.showSaveFilePicker({ suggestedName: nome, types: [{ description: desc, accept: { [tipo]: [ext] } }] }); }
+  catch (e) { if (e && e.name === 'AbortError') throw new Error('cancelado'); return null; }
+}
+async function gravar(handle, blob, nome) {
+  if (handle) { const w = await handle.createWritable(); await w.write(blob); await w.close(); return true; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); return false;
+}
 let lastFile = null;
 $('hist').addEventListener('click', async e => {
   const ym = e.target.dataset.x, sh = e.target.dataset.s;
@@ -455,15 +469,16 @@ $('hist').addEventListener('click', async e => {
   }
   if (!ym) return;
   try {
+    const [Y, Mo] = ym.split('-').map(Number);
+    const h = await pedirLocal(`LANÇAMENTOS ${MESES[Mo - 1]} ${String(Y).slice(2)}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '.xlsx', 'Planilha Excel');
     say('Gerando Excel…');
     const r = await excelMes(ym);
     lastFile = new File([r.blob], r.nome, { type: r.blob.type });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(r.blob); a.download = r.nome;
-    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
-    say(`${r.nome} gerado com ${r.n} dia(s).` + (r.fora.length ? ` ${r.fora.length} lançamento(s) não couberam (mais de 3 no mesmo dia).` : ''));
+    const naPasta = await gravar(h, r.blob, r.nome);
+    say(`${naPasta ? h.name : r.nome} ${naPasta ? 'salvo na pasta escolhida' : 'baixado'} com ${r.n} dia(s).` + (r.fora.length ? ` ${r.fora.length} lançamento(s) não couberam (mais de 3 no mesmo dia).` : '') + (naPasta ? '' : DICA_PASTA));
     const b = e.target.parentElement.querySelector('[data-s]');
     if (b && navigator.canShare && navigator.canShare({ files: [lastFile] })) b.hidden = false;
-  } catch (err) { say('Erro ao gerar o Excel: ' + err.message); }
+  } catch (err) { say(err.message === 'cancelado' ? 'Salvamento cancelado.' : 'Erro ao gerar o Excel: ' + err.message); }
 });
 
 // ---------- novo cliente ----------
@@ -548,6 +563,10 @@ $('bRel').addEventListener('click', () => {
 $('rCli').addEventListener('change', relDias);
 $('rClose').addEventListener('click', () => $('dRel').close());
 
+function relNome() {
+  const c = $('rCli').value, d = [...$('rDias').querySelectorAll('input:checked')].map(x => x.value).sort()[0] || '';
+  return `Relatorio_${$('rNum').value.trim() || 's-n'}_${c.replace(/[^\w]+/g, '_')}_${d.split('-').reverse().slice(0, 2).join('-')}.pdf`;
+}
 async function gerarPdf() {
   const c = $('rCli').value, marcados = [...$('rDias').querySelectorAll('input:checked')].map(x => x.value);
   const dias = hist.filter(h => (h.r.cli || h.i.cli) === c && marcados.includes(h.i.dt)).sort((a, b) => a.i.dt < b.i.dt ? -1 : 1);
@@ -666,17 +685,22 @@ async function gerarPdf() {
   y += 44;
   rodape();
 
-  const nome = `Relatorio_${num || 's-n'}_${c.replace(/[^\w]+/g, '_')}_${dias[0].i.dt.split('-').reverse().slice(0, 2).join('-')}.pdf`;
+  const nome = relNome();
   const n = parseInt(num, 10); if (!isNaN(n)) SS('relNum', Math.max(n, LS('relNum') || 0));
   const rc = relCli(); rc[c] = { cont: $('rCont').value, dep: $('rDep').value, maq: $('rMaq').value, uf: $('rUF').value }; SS('relCli', rc);
   return { doc, nome };
 }
 let relFile = null;
 $('rPdf').addEventListener('click', async () => {
-  try { rmsg('Gerando PDF…'); const { doc, nome } = await gerarPdf(); doc.save(nome);
-    relFile = new File([doc.output('blob')], nome, { type: 'application/pdf' });
+  try {
+    if (![...$('rDias').querySelectorAll('input:checked')].length) throw new Error('Marque pelo menos um dia.');
+    const h = await pedirLocal(relNome(), 'application/pdf', '.pdf', 'Relatório em PDF');
+    rmsg('Gerando PDF…'); const { doc, nome } = await gerarPdf(); const blob = doc.output('blob');
+    relFile = new File([blob], nome, { type: 'application/pdf' });
+    const naPasta = await gravar(h, blob, nome);
     $('rShare').hidden = !(navigator.canShare && navigator.canShare({ files: [relFile] }));
-    rmsg(nome + ' gerado.'); } catch (e) { rmsg('Erro: ' + e.message, 1); }
+    rmsg(naPasta ? `${h.name} salvo na pasta escolhida.` : `${nome} baixado.` + DICA_PASTA);
+  } catch (e) { rmsg(e.message === 'cancelado' ? 'Salvamento cancelado.' : 'Erro: ' + e.message, e.message !== 'cancelado'); }
 });
 $('rShare').addEventListener('click', async () => { if (relFile) try { await navigator.share({ files: [relFile], title: relFile.name }); } catch (e) {} });
 
