@@ -274,11 +274,12 @@ function calc(inp) {
   const S = domfer ? J : cfg.iniJornada;
   const P = S + jor + (jor > 0 ? cfg.almocoDur : 0);
   const T = domfer ? 0 : cfg.h100;
-  const ov = (x, y, lo, hi) => { const aa = lo == null ? x : Math.max(x, lo), bb = hi == null ? y : Math.min(y, hi);
-    return Math.max(0, bb - aa) - Math.max(0, Math.min(bb, LF) - Math.max(aa, LI)); };
+  // Almoço (12–13) só é descontado no tempo no cliente; na viagem a hora conta normalmente.
+  const ov = (x, y, lo, hi, lun) => { const aa = lo == null ? x : Math.max(x, lo), bb = hi == null ? y : Math.min(y, hi);
+    return Math.max(0, bb - aa) - (lun ? Math.max(0, Math.min(bb, LF) - Math.max(aa, LI)) : 0); };
   const PT = Math.max(P, T);
-  const cat = (x, y) => [ov(x, y, S, P), ov(x, y, null, S) + ov(x, y, P, PT), ov(x, y, PT, null)];
-  const i1 = cat(J, AI), w = cat(AI, AJ), v2 = cat(AJ, AK);
+  const cat = (x, y, lun) => [ov(x, y, S, P, lun), ov(x, y, null, S, lun) + ov(x, y, P, PT, lun), ov(x, y, PT, null, lun)];
+  const i1 = cat(J, AI, false), w = cat(AI, AJ, true), v2 = cat(AJ, AK, false);
   const hv = i1.map((x, k) => n2(x + v2[k])), ht = w.map(n2);
   const span = (AI - J) + (AK - AJ);
   const meals = { almoco: inp.fer ? 0 : cfg.almoco, jantar: (inp.dor || AK >= 20) ? cfg.jantar : 0, pernoite: inp.dor ? cfg.pernoite : 0 };
@@ -306,7 +307,7 @@ function timeline(r) {
   const stripe = 'repeating-linear-gradient(135deg,#0000 0 6px,#ffffff66 6px 10px)';
   add(r.J, r.AI, stripe); add(r.AJ, r.AK, stripe);
   return `<div class="tl" role="img" aria-label="Linha do tempo do dia de ${fmt(r.J)} a ${fmt(r.AK)}">${bars.join('')}</div>
-  <div class="lg"><span><i style="background:#2a9d8f"></i>normal</span><span><i style="background:#f2b27a"></i>60%</span><span><i style="background:#e0533d"></i>100%</span><span><i style="background:#9aa9ab"></i>almoço</span><span><i style="background:#888;background-image:${stripe}"></i>viagem</span><span>${fmt(r.J)} → ${fmt(r.AK)}</span></div>`;
+  <div class="lg"><span><i style="background:#2a9d8f"></i>normal</span><span><i style="background:#f2b27a"></i>50%</span><span><i style="background:#e0533d"></i>100%</span><span><i style="background:#9aa9ab"></i>almoço</span><span><i style="background:#888;background-image:${stripe}"></i>viagem</span><span>${fmt(r.J)} → ${fmt(r.AK)}</span></div>`;
 }
 
 function render() {
@@ -320,7 +321,7 @@ function render() {
   el.innerHTML = `<h2>${esc(r.cli)} · ${r.dia}${r.domfer ? ' (100%)' : ''}</h2>
   <div class="big"><div><small>Início</small><strong>${fmt(r.J)}</strong></div><div><small>Chegada no cliente</small><strong>${fmt(r.AI)}</strong></div><div><small>Saída do cliente</small><strong>${fmt(r.AJ)}</strong></div><div><small>Término</small><strong>${fmt(r.AK)}</strong></div></div>
   ${timeline(r)}
-  <table><thead><tr><th>Horas</th><th>Normal</th><th>60%</th><th>100%</th></tr></thead>
+  <table><thead><tr><th>Horas</th><th>Normal</th><th>50%</th><th>100%</th></tr></thead>
   <tbody>${row('Viagem (HV)', r.hv)}${row('Trabalho (HT)', r.ht)}</tbody></table>
   <div class="alarm ${r.alarm ? 'bad' : 'good'}">${r.aviao ? 'Atendimento de avião: lance a saída de casa e a volta em "Corrigir início ou chegada final".' : r.alarm ? `Alarme: viagem ${fh(r.span)} h diferente da tabela ${fh(r.F)} h` : 'Viagem confere com a tabela'}</div>
   ${head}
@@ -802,7 +803,7 @@ $('rShare').addEventListener('click', async () => { if (relFile) try { await nav
 
 // ajustes
 $('cfgF').innerHTML = Object.entries(CFGL).map(([k, l]) => `<div class="f"><label for="c_${k}">${l}</label><input id="c_${k}" type="number" step="any" inputmode="decimal"></div>`).join('');
-const APP_VER = '1.8';
+const APP_VER = '1.9';
 function diag() {
   const ua = navigator.userAgent, chrome = (ua.match(/Chrome\/(\d+)/) || [])[1], fx = /Firefox/.test(ua), sam = /SamsungBrowser/.test(ua);
   const nav = sam ? 'Samsung Internet' : fx ? 'Firefox' : chrome ? 'Chrome ' + chrome : 'navegador';
