@@ -39,10 +39,10 @@ input:focus,select:focus,button:focus-visible{outline:3px solid var(--acc);outli
 details summary{cursor:pointer;color:var(--pri);font-weight:600;min-height:40px;display:flex;align-items:center}
 :root[data-theme=dark] details summary{color:#7fd0d6}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) details summary{color:#7fd0d6}}
-.big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}
+.big{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;text-align:center}
 .big div{background:var(--pri);color:#fff;border-radius:12px;padding:10px 4px}
 .big small{display:block;font-size:13px;opacity:.85}
-.big strong{font:700 clamp(28px,8vw,40px)/1.05 "Roboto Condensed","Arial Narrow",sans-serif;white-space:nowrap}
+.big strong{font:700 clamp(28px,7vw,36px)/1.05 "Roboto Condensed","Arial Narrow",sans-serif;white-space:nowrap}
 .tl{position:relative;height:44px;margin:16px 0 4px;border-radius:8px;background:var(--pri2);overflow:hidden}
 .tl span{position:absolute;top:0;bottom:0}
 .lg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mut)}
@@ -308,7 +308,7 @@ function render() {
   if (r.wait) { el.innerHTML = `<h2>${esc(r.cli)}</h2>${head}<p class="empty">Preencha chegada e saída do cliente.</p>`; return; }
   const row = (n, a) => `<tr><td>${n}</td>${a.map(x => `<td class="n">${fh(x)}</td>`).join('')}</tr>`;
   el.innerHTML = `<h2>${esc(r.cli)} · ${r.dia}${r.domfer ? ' (100%)' : ''}</h2>
-  <div class="big"><div><small>Início</small><strong>${fmt(r.J)}</strong></div><div><small>Chegada final</small><strong>${r.fin == null ? '—' : fmt(r.AK)}</strong></div><div><small>Término</small><strong>${fmt(r.AK)}</strong></div></div>
+  <div class="big"><div><small>Início</small><strong>${fmt(r.J)}</strong></div><div><small>Chegada no cliente</small><strong>${fmt(r.AI)}</strong></div><div><small>Saída do cliente</small><strong>${fmt(r.AJ)}</strong></div><div><small>Término</small><strong>${fmt(r.AK)}</strong></div></div>
   ${timeline(r)}
   <table><thead><tr><th>Horas</th><th>Normal</th><th>60%</th><th>100%</th></tr></thead>
   <tbody>${row('Viagem (HV)', r.hv)}${row('Trabalho (HT)', r.ht)}</tbody></table>
@@ -760,7 +760,7 @@ $('rShare').addEventListener('click', async () => { if (relFile) try { await nav
 
 // ajustes
 $('cfgF').innerHTML = Object.entries(CFGL).map(([k, l]) => `<div class="f"><label for="c_${k}">${l}</label><input id="c_${k}" type="number" step="any" inputmode="decimal"></div>`).join('');
-const APP_VER = '1.1';
+const APP_VER = '1.2';
 function diag() {
   const ua = navigator.userAgent, chrome = (ua.match(/Chrome\/(\d+)/) || [])[1], fx = /Firefox/.test(ua), sam = /SamsungBrowser/.test(ua);
   const nav = sam ? 'Samsung Internet' : fx ? 'Firefox' : chrome ? 'Chrome ' + chrome : 'navegador';
