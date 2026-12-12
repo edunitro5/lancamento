@@ -158,6 +158,7 @@ dialog form{padding:18px}
 </form></dialog>
 <dialog id="dlg"><form method="dialog" id="fCfg">
   <h2 style="margin:0 0 12px;font:700 22px 'Roboto Condensed','Arial Narrow',sans-serif">Ajustes</h2>
+  <div class="city" id="diag" style="margin:-4px 0 12px"></div>
   <div class="g3">
     <div class="f"><label for="c_tecnico">Nome do técnico (relatório)</label><input id="c_tecnico"></div>
     <div class="f"><label for="c_tit60">Título da faixa extra (relatório)</label><input id="c_tit60"></div>
@@ -706,6 +707,14 @@ $('rShare').addEventListener('click', async () => { if (relFile) try { await nav
 
 // ajustes
 $('cfgF').innerHTML = Object.entries(CFGL).map(([k, l]) => `<div class="f"><label for="c_${k}">${l}</label><input id="c_${k}" type="number" step="any" inputmode="decimal"></div>`).join('');
+const APP_VER = '20';
+function diag() {
+  const ua = navigator.userAgent, chrome = (ua.match(/Chrome\/(\d+)/) || [])[1], fx = /Firefox/.test(ua), sam = /SamsungBrowser/.test(ua);
+  const nav = sam ? 'Samsung Internet' : fx ? 'Firefox' : chrome ? 'Chrome ' + chrome : 'navegador';
+  const modo = window.matchMedia('(display-mode: standalone)').matches ? 'app instalado' : location.protocol === 'file:' ? 'arquivo HTML' : 'site';
+  return `Versão do app: ${APP_VER} · ${nav} · ${modo} · Escolher pasta ao salvar: ${podeEscolher ? 'disponível' : 'não disponível neste navegador'}`;
+}
+$('bCfg').addEventListener('click', () => { $('diag').textContent = diag(); });
 $('bCfg').addEventListener('click', () => { for (const k in CFGL) $('c_' + k).value = cfg[k]; $('c_tecnico').value = cfg.tecnico; $('c_tit60').value = cfg.tit60; $('dlg').showModal(); });
 $('dlg').addEventListener('close', () => {
   const v = $('dlg').returnValue;
