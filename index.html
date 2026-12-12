@@ -119,7 +119,7 @@ dialog form{padding:18px}
 <section class="card hist" aria-label="Relatório para o cliente">
   <h2>Relatório para o cliente</h2>
   <p class="city" style="margin:0">Gera a Ficha de tempo em PDF com os dias salvos, com assinatura do cliente na tela.</p>
-  <div class="btns"><button class="btn" id="bRel" type="button">Gerar relatório</button></div>
+  <div class="btns"><button class="btn" id="bRel" type="button">Gerar relatório</button><button class="btn sec" id="bConf" type="button">Conferir relatório</button></div>
 </section>
 <section class="card hist" aria-label="Dias salvos">
   <h2>Dias salvos</h2>
@@ -157,6 +157,14 @@ dialog form{padding:18px}
     <div class="btns" style="margin-top:6px"><button class="btn sec" type="button" id="rSigClr">Limpar assinatura</button></div></div>
   <div class="msg" id="rMsg" role="status"></div>
   <div class="btns"><button class="btn" type="button" id="rPdf">Baixar PDF</button><button class="btn sec" type="button" id="rShare" hidden>Enviar PDF</button><button class="btn sec" type="button" id="rClose">Fechar</button></div>
+</form></dialog>
+<dialog id="dConf" class="full"><form onsubmit="return false">
+  <h2 class="dh">Conferir relatório</h2>
+  <p class="city" style="margin-top:0">Digite o número ou o código de verificação impresso no PDF. O app mostra os dados originais registrados quando o relatório foi emitido, para comparar com o PDF.</p>
+  <div class="row"><div class="f"><label for="cBusca">Nº ou código</label><input id="cBusca" placeholder="Ex.: 9 ou EHT-0009-7F3A-92C1" autocomplete="off"></div>
+    <div class="f" style="align-self:end"><button class="btn" type="button" id="cOk">Conferir</button></div></div>
+  <div id="cRes"></div>
+  <div class="btns"><button class="btn sec" type="button" id="cFechar">Fechar</button></div>
 </form></dialog>
 <dialog id="dlg"><form method="dialog" id="fCfg">
   <h2 style="margin:0 0 12px;font:700 22px 'Roboto Condensed','Arial Narrow',sans-serif">Ajustes</h2>
@@ -612,6 +620,27 @@ $('bRel').addEventListener('click', () => {
 $('rCli').addEventListener('change', relDias);
 $('rClose').addEventListener('click', () => $('dRel').close());
 
+// SHA-256 (para o código de verificação; funciona sem internet e em qualquer navegador)
+function sha256(str) {
+  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  const b = new TextEncoder().encode(str), l = b.length, n = ((l + 9 + 63) >> 6) << 6, m = new Uint8Array(n); m.set(b); m[l] = 0x80;
+  const dv = new DataView(m.buffer); dv.setUint32(n - 4, l * 8); dv.setUint32(n - 8, Math.floor(l / 0x20000000));
+  let H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]; const w = new Uint32Array(64), r = (x, k) => (x >>> k) | (x << (32 - k));
+  for (let o = 0; o < n; o += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(o + i * 4);
+    for (let i = 16; i < 64; i++) w[i] = (r(w[i-15],7) ^ r(w[i-15],18) ^ (w[i-15] >>> 3)) + w[i-16] + (r(w[i-2],17) ^ r(w[i-2],19) ^ (w[i-2] >>> 10)) + w[i-7];
+    let [a, bb, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++) { const t1 = h + (r(e,6) ^ r(e,11) ^ r(e,25)) + ((e & f) ^ (~e & g)) + K[i] + w[i] | 0, t2 = (r(a,2) ^ r(a,13) ^ r(a,22)) + ((a & bb) ^ (a & c) ^ (bb & c)) | 0;
+      h = g; g = f; f = e; e = d + t1 | 0; d = c; c = bb; bb = a; a = t1 + t2 | 0; }
+    H = [H[0]+a|0, H[1]+bb|0, H[2]+c|0, H[3]+d|0, H[4]+e|0, H[5]+f|0, H[6]+g|0, H[7]+h|0];
+  }
+  return H.map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
+}
+const relReg = () => LS('relReg') || [];
+function relConteudo(r) {   // texto canônico que gera o código
+  return [r.num, r.emitido.slice(0, 10), r.cli, r.cidade, r.chamado, r.tecnico, r.nomeCliente, r.acordo ? 'S' : 'N',
+    ...r.dias.map(d => [d.dt, d.ini, d.fim, d.hv.join('/'), d.ht.join('/')].join(',')), Object.values(r.desp).join('/')].join('|');
+}
 function relNome() {
   const c = $('rCli').value, d = [...$('rDias').querySelectorAll('input:checked')].map(x => x.value).sort()[0] || '';
   return `Relatorio_${$('rNum').value.trim() || 's-n'}_${c.replace(/[^\w]+/g, '_')}_${d.split('-').reverse().slice(0, 2).join('-')}.pdf`;
@@ -622,7 +651,8 @@ async function gerarPdf() {
   if (!dias.length) throw new Error('Marque pelo menos um dia.');
   const tec = $('rTec').value.trim(); if (tec !== cfg.tecnico) { cfg.tecnico = tec; SS('cfg', cfg); }
   await loadPdf();
-  const { jsPDF } = window.jspdf, doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const dono = Array.from(crypto.getRandomValues(new Uint32Array(4)), x => x.toString(36)).join('');
+  const { jsPDF } = window.jspdf, doc = new jsPDF({ unit: 'mm', format: 'a4', encryption: { userPassword: '', ownerPassword: dono, userPermissions: ['print'] } });
   // paleta e utilidades
   const NAVY = [19, 39, 57], CYAN = [43, 183, 201], CYAN2 = [226, 246, 249], GRAY = [244, 246, 248], LINE = [207, 216, 222], INK = [26, 32, 38], MUT = [104, 117, 128];
   const L = 12, W = 186, PH = 297, BOT = 285;
@@ -734,7 +764,15 @@ async function gerarPdf() {
   const sx = xc + wB - 38; doc.setFillColor(...(ac ? CYAN2 : [253, 227, 210])); doc.roundedRect(sx, y + 2, 34, 6, 3, 3, 'F');
   F(7.5, 'bold', ac ? NAVY : [138, 50, 0]); T(ac ? '✓ DE ACORDO: SIM'.replace('✓ ', '') : 'DE ACORDO: NÃO', sx + 17, y + 6, { align: 'center' });
   y += 44;
+  const reg = { num: num || 's/n', emitido: new Date().toISOString(), cli: c, cidade: city, chamado: $('rCham').value, tecnico: tec,
+    nomeCliente: $('rNome').value, cargo: $('rCargo').value, acordo: ac, maquina: $('rMaq').value,
+    dias: dias.map(h => ({ dt: h.i.dt, ini: fmt(h.r.J), cheg: fmt(h.r.AI), said: fmt(h.r.AJ), fim: fmt(h.r.AK), hv: h.r.hv.map(n2), ht: h.r.ht.map(n2), dor: !!h.i.dor })),
+    desp: { km: n2(km), taxa, ped: n2(sum(h => h.r.ped)), alm: sum(h => h.r.meals.almoco), jan: sum(h => h.r.meals.jantar), per: sum(h => h.r.meals.pernoite) } };
+  const hx = sha256(relConteudo(reg)).toUpperCase();
+  reg.codigo = `EHT-${String(reg.num).replace(/\D/g, '').padStart(4, '0')}-${hx.slice(0, 4)}-${hx.slice(4, 8)}`;
+  F(7, 'bold', NAVY); T(`Código de verificação: ${reg.codigo}`, L, y - 1); F(6.5, 'normal', MUT); T('Qualquer alteração neste documento pode ser conferida pela EH Tech com este código.', L + W, y - 1, { align: 'right' });
   rodape();
+  const rg = relReg().filter(x => !(x.num === reg.num && x.cli === reg.cli)); rg.push(reg); SS('relReg', rg);
 
   const nome = relNome();
   const n = parseInt(num, 10); if (!isNaN(n)) SS('relNum', Math.max(n, LS('relNum') || 0));
@@ -763,7 +801,7 @@ $('rShare').addEventListener('click', async () => { if (relFile) try { await nav
 
 // ajustes
 $('cfgF').innerHTML = Object.entries(CFGL).map(([k, l]) => `<div class="f"><label for="c_${k}">${l}</label><input id="c_${k}" type="number" step="any" inputmode="decimal"></div>`).join('');
-const APP_VER = '1.3';
+const APP_VER = '1.4';
 function diag() {
   const ua = navigator.userAgent, chrome = (ua.match(/Chrome\/(\d+)/) || [])[1], fx = /Firefox/.test(ua), sam = /SamsungBrowser/.test(ua);
   const nav = sam ? 'Samsung Internet' : fx ? 'Firefox' : chrome ? 'Chrome ' + chrome : 'navegador';
@@ -782,8 +820,33 @@ $('dlg').addEventListener('close', () => {
 const dr = LS('draft');
 const today = new Date(); const iso = new Date(today - today.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 if (dr) load(Object.assign(dr, { dt: dr.dt || iso })); else { $('dt').value = iso; run(); }
+// ---------- conferir relatório ----------
+$('bConf').addEventListener('click', () => { $('cBusca').value = ''; $('cRes').innerHTML = `<p class="empty">${relReg().length} relatório(s) registrados neste aparelho.</p>`; $('dConf').showModal(); });
+$('cFechar').addEventListener('click', () => $('dConf').close());
+function conferir() {
+  const q = $('cBusca').value.trim().toUpperCase(); if (!q) return;
+  const achados = relReg().filter(r => r.codigo === q || String(r.num) === q.replace(/^0+/, '') || r.codigo.startsWith(q));
+  if (!achados.length) { $('cRes').innerHTML = '<div class="alarm bad">Nenhum relatório com esse número ou código foi emitido neste aparelho (ou ele não está no backup restaurado).</div>'; return; }
+  $('cRes').innerHTML = achados.map(r => {
+    const ok = sha256(relConteudo(r)).toUpperCase().slice(0, 8) === r.codigo.slice(-9).replace('-', '');
+    const tot = k => r.dias.reduce((s, d) => s + d[k].reduce((a, b) => a + b, 0), 0);
+    return `<div class="alarm ${ok ? 'good' : 'bad'}">${ok ? 'Registro original íntegro' : 'Atenção: o registro deste aparelho foi alterado'} · <b>${esc(r.codigo)}</b></div>
+    <div class="kv"><span>Nº</span><span>${esc(r.num)}</span><span>Emitido em</span><span>${new Date(r.emitido).toLocaleString('pt-BR')}</span>
+    <span>Cliente</span><span>${esc(r.cli)} · ${esc(r.cidade)}</span><span>Chamado</span><span>${esc(r.chamado || '—')}</span>
+    <span>Técnico</span><span>${esc(r.tecnico || '—')}</span><span>Assinado por</span><span>${esc(r.nomeCliente || '—')} (${r.acordo ? 'de acordo' : 'não de acordo'})</span></div>
+    <table><thead><tr><th>Dia</th><th>Início</th><th>Término</th><th>Viagem</th><th>Trab.</th></tr></thead><tbody>
+    ${r.dias.map(d => `<tr><td>${d.dt.split('-').reverse().slice(0, 2).join('/')}</td><td>${d.ini}</td><td>${d.fim}</td><td class="n">${fh(d.hv.reduce((a, b) => a + b, 0))}</td><td class="n">${fh(d.ht.reduce((a, b) => a + b, 0))}</td></tr>`).join('')}
+    <tr><td><b>Total</b></td><td></td><td></td><td class="n">${fh(tot('hv'))}</td><td class="n">${fh(tot('ht'))}</td></tr></tbody></table>
+    <div class="kv"><span>KM</span><span>${fh(r.desp.km)}${r.desp.taxa ? ' + TAXA (' + r.desp.taxa + ')' : ''}</span><span>Pedágio</span><span>${brl(r.desp.ped)}</span>
+    <span>Almoço / jantar / pernoite</span><span>${brl(r.desp.alm)} / ${brl(r.desp.jan)} / ${brl(r.desp.per)}</span></div>
+    <p class="city">Compare estes valores com o PDF. Se o código do PDF for diferente, ou algum dia, horário ou valor não bater, o PDF foi alterado.</p>`;
+  }).join('<hr>');
+}
+$('cOk').addEventListener('click', conferir);
+$('cBusca').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); conferir(); } });
+
 // ---------- backup e restauração ----------
-const BK_CHAVES = ['hist', 'extra', 'cfg', 'relCli', 'relNum', 'sigTec'];
+const BK_CHAVES = ['hist', 'extra', 'cfg', 'relCli', 'relNum', 'sigTec', 'relReg'];
 const bkMsg = (t, bad) => { $('bkMsg').textContent = t; $('bkMsg').className = 'msg' + (bad ? ' err' : ''); };
 const dataBR = iso => iso ? new Date(iso).toLocaleDateString('pt-BR') : 'nunca';
 function bkInfo() { const u = LS('ultBackup'); $('bkInfo').textContent = `Último backup: ${dataBR(u)} · ${hist.length} dia(s) salvos · ${extra.cli.length} cliente(s) acrescentado(s)`; }
@@ -821,6 +884,7 @@ $('bkFile').addEventListener('change', async e => {
     if (d.cfg) { cfg = Object.assign({}, CFG0, d.cfg, LS('cfg') || {}); SS('cfg', cfg); }
     if (d.relCli) SS('relCli', Object.assign({}, d.relCli, LS('relCli') || {}));
     if (d.relNum) SS('relNum', Math.max(d.relNum, LS('relNum') || 0));
+    if (d.relReg) { const rg = relReg(), tem2 = new Set(rg.map(x => x.codigo)); for (const x of d.relReg) if (!tem2.has(x.codigo)) rg.push(x); SS('relReg', rg); }
     if (d.sigTec && !LS('sigTec')) SS('sigTec', d.sigTec);
     if (!LS('ultBackup') && j.criado) SS('ultBackup', j.criado);
     recalcHist(); renderHist(); run(); bkInfo(); bkAviso();
