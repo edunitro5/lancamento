@@ -161,11 +161,7 @@ dialog form{padding:18px}
   <div class="city" id="diag" style="margin:-4px 0 12px"></div>
   <div class="f"><label for="c_modo">Ao tocar em Baixar PDF / Baixar Excel</label><select id="c_modo">
     <option value="compartilhar">Abrir o menu Compartilhar (escolher Drive, Arquivos, WhatsApp…)</option>
-    <option value="baixar">Baixar (pasta Downloads ou a pasta escolhida abaixo)</option></select></div>
-  <div class="f"><label>Pasta para salvar PDF e Excel</label>
-    <div class="city" id="pastaInfo">Perguntar a cada vez</div>
-    <div class="btns" style="margin-top:6px"><button class="btn sec" type="button" id="bPasta">Escolher pasta</button><button class="btn sec" type="button" id="bPastaX">Perguntar a cada vez</button></div>
-    <div class="msg" id="pastaMsg" role="status"></div></div>
+    <option value="baixar">Baixar na pasta Downloads</option></select></div>
   <div class="g3">
     <div class="f"><label for="c_tecnico">Nome do técnico (relatório)</label><input id="c_tecnico"></div>
     <div class="f"><label for="c_tit60">Título da faixa extra (relatório)</label><input id="c_tit60"></div>
@@ -458,7 +454,7 @@ async function excelMes(ym) {
 // ---------- salvar arquivo: pergunta a pasta quando o aparelho permite ----------
 const podeEscolher = typeof window.showSaveFilePicker === 'function';
 const DICA0 = ' Para escolher a pasta no celular, ligue no Chrome: Configurações → Downloads → "Perguntar onde salvar arquivos".';
-const dicaPasta = () => erroPasta ? ` Não foi possível salvar na pasta (${erroPasta}).` + (podePasta ? ' Tente definir a pasta em Ajustes.' : '') : DICA0;
+const dicaPasta = () => erroPasta ? ` Não foi possível salvar na pasta (${erroPasta}).` + '' : DICA0;
 let erroPasta = '';
 // pasta escolhida em Ajustes (guardada no IndexedDB do navegador)
 const idb = (modo, fn) => new Promise((ok, no) => { try { const rq = indexedDB.open('lancamento', 1); rq.onupgradeneeded = () => rq.result.createObjectStore('kv');
@@ -466,15 +462,6 @@ const idb = (modo, fn) => new Promise((ok, no) => { try { const rq = indexedDB.o
 const pastaGet = () => idb('readonly', st => st.get('pasta')).catch(() => null);
 const pastaSet = h => idb('readwrite', st => h ? st.put(h, 'pasta') : st.delete('pasta')).catch(() => null);
 const podePasta = typeof window.showDirectoryPicker === 'function';
-async function mostrarPasta() { const h = await pastaGet(); $('pastaInfo').textContent = h ? 'Salvando em: ' + h.name : (podeEscolher ? 'Perguntar a cada vez' : 'Pasta Downloads (padrão do navegador)'); }
-$('bPasta').addEventListener('click', async () => {
-  $('pastaMsg').className = 'msg';
-  if (!podePasta) { $('pastaMsg').className = 'msg err'; $('pastaMsg').textContent = 'Este navegador não permite escolher pasta.'; return; }
-  try { const h = await window.showDirectoryPicker({ id: 'ehtech', mode: 'readwrite' }); await pastaSet(h); await mostrarPasta(); $('pastaMsg').textContent = 'Pasta definida: ' + h.name; }
-  catch (e) { if (e.name !== 'AbortError') { $('pastaMsg').className = 'msg err'; $('pastaMsg').textContent = `Não foi possível escolher a pasta (${e.name}: ${e.message})`; } }
-});
-$('bPastaX').addEventListener('click', async () => { await pastaSet(null); await mostrarPasta(); $('pastaMsg').className = 'msg'; $('pastaMsg').textContent = 'Voltou ao padrão.'; });
-$('bCfg').addEventListener('click', mostrarPasta);
 
 // destino do arquivo: pasta de Ajustes → janela "Salvar como" → download normal
 async function pedirLocal(nome) {
@@ -767,12 +754,12 @@ $('rShare').addEventListener('click', async () => { if (relFile) try { await nav
 
 // ajustes
 $('cfgF').innerHTML = Object.entries(CFGL).map(([k, l]) => `<div class="f"><label for="c_${k}">${l}</label><input id="c_${k}" type="number" step="any" inputmode="decimal"></div>`).join('');
-const APP_VER = '23';
+const APP_VER = '24';
 function diag() {
   const ua = navigator.userAgent, chrome = (ua.match(/Chrome\/(\d+)/) || [])[1], fx = /Firefox/.test(ua), sam = /SamsungBrowser/.test(ua);
   const nav = sam ? 'Samsung Internet' : fx ? 'Firefox' : chrome ? 'Chrome ' + chrome : 'navegador';
   const modo = window.matchMedia('(display-mode: standalone)').matches ? 'app instalado' : location.protocol === 'file:' ? 'arquivo HTML' : 'site';
-  return `Versão do app: ${APP_VER} · ${nav} · ${modo} · Salvar como: ${podeEscolher ? 'sim' : 'não'} · Escolher pasta: ${podePasta ? 'sim' : 'não'}`;
+  return `Versão do app: ${APP_VER} · ${nav} · ${modo} · Salvar como: ${podeEscolher ? 'sim' : 'não'}`;
 }
 $('bCfg').addEventListener('click', () => { $('diag').textContent = diag(); });
 $('bCfg').addEventListener('click', () => { for (const k in CFGL) $('c_' + k).value = cfg[k]; $('c_tecnico').value = cfg.tecnico; $('c_tit60').value = cfg.tit60; $('c_modo').value = cfg.modo || (podeShare && celular ? 'compartilhar' : 'baixar'); $('c_modo').disabled = !podeShare; $('dlg').showModal(); });
